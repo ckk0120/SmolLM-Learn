@@ -1,0 +1,974 @@
+{
+  "exact": {
+    "one_step": {
+      "vocab_size": 3,
+      "denominator": 4,
+      "ordered_pairs_checked": 225,
+      "identical": 15,
+      "disjoint_support": 24,
+      "max_tv": 0
+    },
+    "negative_control": {
+      "p": [
+        "3/4",
+        "1/4"
+      ],
+      "q": [
+        "1/4",
+        "3/4"
+      ],
+      "resample_from_p": [
+        "5/8",
+        "3/8"
+      ],
+      "tv": "1/8"
+    },
+    "sequences": [
+      {
+        "k": 1,
+        "budget": 4,
+        "sequences_checked": 31,
+        "tv": 0
+      },
+      {
+        "k": 2,
+        "budget": 4,
+        "sequences_checked": 31,
+        "tv": 0
+      },
+      {
+        "k": 4,
+        "budget": 4,
+        "sequences_checked": 31,
+        "tv": 0
+      },
+      {
+        "k": 8,
+        "budget": 4,
+        "sequences_checked": 31,
+        "tv": 0
+      }
+    ]
+  },
+  "environment": {
+    "python": "3.11.16",
+    "system": "Windows",
+    "torch": "2.9.1+cpu",
+    "transformers": "4.57.6",
+    "device": "cpu",
+    "dtype": "torch.float32",
+    "threads": 1
+  },
+  "revisions": {
+    "HuggingFaceTB/SmolLM2-135M": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+    "HuggingFaceTB/SmolLM2-360M": "f8027fd0eaeea54caa13c31d31b9fdc459c38b49"
+  },
+  "vocab_size": 49152,
+  "softmax_sum_tolerance": 0.0001,
+  "tv_tolerance": 1e-12,
+  "decoders": [
+    {
+      "prompt": "The capital of France is",
+      "greedy_k_matched": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "greedy_token_ids": [
+        7042,
+        30,
+        657,
+        314,
+        260,
+        3995,
+        2240,
+        281,
+        4649,
+        284,
+        260,
+        1796,
+        3995,
+        281,
+        1910,
+        30
+      ],
+      "greedy_stop_reason": "length",
+      "sample": {
+        "k": 4,
+        "mode": "sample",
+        "max_new_tokens": 16,
+        "temperature": 0.8,
+        "seed": 98346,
+        "token_ids": [
+          597,
+          1343,
+          347,
+          260,
+          6378,
+          768,
+          3284,
+          2240,
+          30,
+          1032,
+          346,
+          416,
+          963,
+          28,
+          634,
+          282
+        ],
+        "rounds": 6,
+        "replacements_checked": 4,
+        "bonus_tokens": 1
+      }
+    },
+    {
+      "prompt": "Once upon a time,",
+      "greedy_k_matched": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "greedy_token_ids": [
+        281,
+        253,
+        1666,
+        1869,
+        2025,
+        28,
+        665,
+        436,
+        253,
+        9077,
+        1379,
+        1217,
+        260,
+        476,
+        61,
+        3549
+      ],
+      "greedy_stop_reason": "length",
+      "sample": {
+        "k": 4,
+        "mode": "sample",
+        "max_new_tokens": 16,
+        "temperature": 0.8,
+        "seed": 98347,
+        "token_ids": [
+          665,
+          436,
+          253,
+          8180,
+          3365,
+          8165,
+          617,
+          5732,
+          1380,
+          563,
+          896,
+          1995,
+          282,
+          2905,
+          30,
+          2306
+        ],
+        "rounds": 4,
+        "replacements_checked": 1,
+        "bonus_tokens": 3
+      }
+    },
+    {
+      "prompt": "def square(x):\n    return",
+      "greedy_k_matched": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "greedy_token_ids": [
+        1792,
+        26,
+        104,
+        198,
+        198,
+        1604,
+        20636,
+        24,
+        104,
+        727,
+        472,
+        1003,
+        1792,
+        26,
+        104,
+        26
+      ],
+      "greedy_stop_reason": "length",
+      "sample": {
+        "k": 4,
+        "mode": "sample",
+        "max_new_tokens": 16,
+        "temperature": 0.8,
+        "seed": 98348,
+        "token_ids": [
+          1792,
+          26,
+          104,
+          198,
+          198,
+          1604,
+          275,
+          35,
+          24,
+          104,
+          727,
+          472,
+          1003,
+          5222,
+          24,
+          104
+        ],
+        "rounds": 5,
+        "replacements_checked": 2,
+        "bonus_tokens": 2
+      }
+    }
+  ],
+  "sampling": {
+    "samples_per_method_per_case": 4096,
+    "seed_stride": 2,
+    "max_new_tokens": 1,
+    "k": 1,
+    "event_order": "top_ids in order, all remaining IDs, set {i: p[i] > q[i]}",
+    "tests": 180,
+    "family_alpha": 0.001,
+    "hoeffding_bound": 0.039518987893233104,
+    "max_frequency_error": 0.022496569699299362
+  },
+  "comparisons": [
+    {
+      "prompt": "The capital of France is",
+      "prefix_ids": [
+        504,
+        3575,
+        282,
+        4649,
+        314
+      ],
+      "temperature": 0.8,
+      "target_softmax_sum": 1.0000166801139747,
+      "draft_softmax_sum": 1.0000168499874165,
+      "draft_tv": 0.3006177665687819,
+      "accept_probability": 0.6993822334312181,
+      "output_tv": 9.798507407087131e-17,
+      "max_abs_error": 1.1102230246251565e-16,
+      "raw_weight_tv": 6.14143733717904e-08,
+      "sampling": {
+        "direct_first_seed": 42,
+        "speculative_first_seed": 43,
+        "accepted": 2842,
+        "top_ids": [
+          7042,
+          260,
+          3807,
+          13010,
+          1217
+        ],
+        "event_probabilities": [
+          0.2892125287691837,
+          0.27705654304440447,
+          0.12648648639193372,
+          0.04655423593456192,
+          0.03493387841571722,
+          0.22575632744419882,
+          0.6163776630482689
+        ],
+        "direct_counts": [
+          1212,
+          1127,
+          482,
+          192,
+          147,
+          936,
+          2516
+        ],
+        "speculative_counts": [
+          1173,
+          1130,
+          555,
+          177,
+          158,
+          903,
+          2537
+        ],
+        "max_frequency_error": 0.009011560483066283
+      }
+    },
+    {
+      "prompt": "The capital of France is",
+      "prefix_ids": [
+        504,
+        3575,
+        282,
+        4649,
+        314
+      ],
+      "temperature": 1.0,
+      "target_softmax_sum": 1.0000191928706763,
+      "draft_softmax_sum": 1.000012955029051,
+      "draft_tv": 0.3069737219853387,
+      "accept_probability": 0.6930262780146612,
+      "output_tv": 1.3628303694193353e-16,
+      "max_abs_error": 8.326672684688674e-17,
+      "raw_weight_tv": 2.503643847138596e-06,
+      "sampling": {
+        "direct_first_seed": 8234,
+        "speculative_first_seed": 8235,
+        "accepted": 2866,
+        "top_ids": [
+          7042,
+          260,
+          3807,
+          13010,
+          1217
+        ],
+        "event_probabilities": [
+          0.20323217264673207,
+          0.19636903814035556,
+          0.10487067588176496,
+          0.04713962649713868,
+          0.03746418275970931,
+          0.41092430407429936,
+          0.6221144177566231
+        ],
+        "direct_counts": [
+          837,
+          775,
+          410,
+          201,
+          159,
+          1714,
+          2577
+        ],
+        "speculative_counts": [
+          865,
+          818,
+          429,
+          232,
+          161,
+          1591,
+          2519
+        ],
+        "max_frequency_error": 0.022496569699299362
+      }
+    },
+    {
+      "prompt": "The capital of France is",
+      "prefix_ids": [
+        504,
+        3575,
+        282,
+        4649,
+        314,
+        7042,
+        30,
+        657
+      ],
+      "temperature": 0.8,
+      "target_softmax_sum": 1.0000054479838936,
+      "draft_softmax_sum": 1.0000048129478962,
+      "draft_tv": 0.049209288539978274,
+      "accept_probability": 0.9507907114600219,
+      "output_tv": 1.8048212719900513e-16,
+      "max_abs_error": 1.457167719820518e-16,
+      "raw_weight_tv": 5.331623800475823e-07,
+      "sampling": {
+        "direct_first_seed": 16426,
+        "speculative_first_seed": 16427,
+        "accepted": 3881,
+        "top_ids": [
+          314,
+          553,
+          436,
+          417,
+          506
+        ],
+        "event_probabilities": [
+          0.7973335458110103,
+          0.0677377467533528,
+          0.042058197754412996,
+          0.029437165521628977,
+          0.02801402111127204,
+          0.03541932304832307,
+          0.13872493885462123
+        ],
+        "direct_counts": [
+          3256,
+          304,
+          147,
+          106,
+          137,
+          146,
+          568
+        ],
+        "speculative_counts": [
+          3240,
+          304,
+          178,
+          127,
+          100,
+          147,
+          605
+        ],
+        "max_frequency_error": 0.008980139270378773
+      }
+    },
+    {
+      "prompt": "The capital of France is",
+      "prefix_ids": [
+        504,
+        3575,
+        282,
+        4649,
+        314,
+        7042,
+        30,
+        657
+      ],
+      "temperature": 1.0,
+      "target_softmax_sum": 1.0000228386536913,
+      "draft_softmax_sum": 1.000021493348995,
+      "draft_tv": 0.07751222709428923,
+      "accept_probability": 0.9224877729057108,
+      "output_tv": 8.277502974498715e-17,
+      "max_abs_error": 4.85722573273506e-17,
+      "raw_weight_tv": 1.0079218720387575e-06,
+      "sampling": {
+        "direct_first_seed": 24618,
+        "speculative_first_seed": 24619,
+        "accepted": 3774,
+        "top_ids": [
+          314,
+          553,
+          436,
+          417,
+          506
+        ],
+        "event_probabilities": [
+          0.6414045830744832,
+          0.08922459554067969,
+          0.060939734416086154,
+          0.04580745536100506,
+          0.04402706430510562,
+          0.11859656730264045,
+          0.24070742030717596
+        ],
+        "direct_counts": [
+          2623,
+          373,
+          261,
+          176,
+          194,
+          469,
+          998
+        ],
+        "speculative_counts": [
+          2598,
+          359,
+          264,
+          194,
+          172,
+          509,
+          1021
+        ],
+        "max_frequency_error": 0.008560157817824043
+      }
+    },
+    {
+      "prompt": "Once upon a time,",
+      "prefix_ids": [
+        6403,
+        1980,
+        253,
+        655,
+        28
+      ],
+      "temperature": 0.8,
+      "target_softmax_sum": 1.0000127162349457,
+      "draft_softmax_sum": 1.000014260484235,
+      "draft_tv": 0.29981425841286136,
+      "accept_probability": 0.7001857415871386,
+      "output_tv": 1.1665549254690363e-16,
+      "max_abs_error": 1.6653345369377348e-16,
+      "raw_weight_tv": 3.3747035480867244e-07,
+      "sampling": {
+        "direct_first_seed": 32810,
+        "speculative_first_seed": 32811,
+        "accepted": 2820,
+        "top_ids": [
+          281,
+          665,
+          986,
+          253,
+          339
+        ],
+        "event_probabilities": [
+          0.4710937735695517,
+          0.4071746547299226,
+          0.03563537209880851,
+          0.03545280166817968,
+          0.007129779691175578,
+          0.043513618242361995,
+          0.9231351931133567
+        ],
+        "direct_counts": [
+          1953,
+          1630,
+          144,
+          150,
+          48,
+          171,
+          3762
+        ],
+        "speculative_counts": [
+          1997,
+          1595,
+          148,
+          138,
+          32,
+          186,
+          3774
+        ],
+        "max_frequency_error": 0.01777035785492259
+      }
+    },
+    {
+      "prompt": "Once upon a time,",
+      "prefix_ids": [
+        6403,
+        1980,
+        253,
+        655,
+        28
+      ],
+      "temperature": 1.0,
+      "target_softmax_sum": 1.000014681243539,
+      "draft_softmax_sum": 1.000009070526443,
+      "draft_tv": 0.40043896266132445,
+      "accept_probability": 0.5995610373386755,
+      "output_tv": 2.931337344553288e-17,
+      "max_abs_error": 5.551115123125783e-17,
+      "raw_weight_tv": 9.76195752656112e-07,
+      "sampling": {
+        "direct_first_seed": 41002,
+        "speculative_first_seed": 41003,
+        "accepted": 2445,
+        "top_ids": [
+          281,
+          665,
+          986,
+          253,
+          339
+        ],
+        "event_probabilities": [
+          0.3873770883677444,
+          0.3447250479839807,
+          0.04910811210641612,
+          0.04890676684707334,
+          0.013555298853754907,
+          0.15632768584103063,
+          0.8690239359992692
+        ],
+        "direct_counts": [
+          1649,
+          1385,
+          163,
+          220,
+          56,
+          623,
+          3574
+        ],
+        "speculative_counts": [
+          1624,
+          1355,
+          213,
+          202,
+          48,
+          654,
+          3554
+        ],
+        "max_frequency_error": 0.015210802257255573
+      }
+    },
+    {
+      "prompt": "Once upon a time,",
+      "prefix_ids": [
+        6403,
+        1980,
+        253,
+        655,
+        28,
+        281,
+        253,
+        1666
+      ],
+      "temperature": 0.8,
+      "target_softmax_sum": 1.0000018687141599,
+      "draft_softmax_sum": 1.0000016349883991,
+      "draft_tv": 0.2032141111034375,
+      "accept_probability": 0.7967858888965628,
+      "output_tv": 2.9324402124468734e-16,
+      "max_abs_error": 3.885780586188048e-16,
+      "raw_weight_tv": 1.7321800374432993e-07,
+      "sampling": {
+        "direct_first_seed": 49194,
+        "speculative_first_seed": 49195,
+        "accepted": 3262,
+        "top_ids": [
+          1869,
+          4412,
+          1217,
+          441,
+          2073
+        ],
+        "event_probabilities": [
+          0.764899433792221,
+          0.14819317185128852,
+          0.0627795849290898,
+          0.014241455517973563,
+          0.002536939372857251,
+          0.007349414536569676,
+          0.23424964539049198
+        ],
+        "direct_counts": [
+          3084,
+          633,
+          270,
+          64,
+          7,
+          38,
+          1003
+        ],
+        "speculative_counts": [
+          3125,
+          608,
+          275,
+          50,
+          7,
+          31,
+          967
+        ],
+        "max_frequency_error": 0.011969746292221028
+      }
+    },
+    {
+      "prompt": "Once upon a time,",
+      "prefix_ids": [
+        6403,
+        1980,
+        253,
+        655,
+        28,
+        281,
+        253,
+        1666
+      ],
+      "temperature": 1.0,
+      "target_softmax_sum": 1.0000105432567787,
+      "draft_softmax_sum": 1.000008027958316,
+      "draft_tv": 0.2555644748363891,
+      "accept_probability": 0.7444355251636109,
+      "output_tv": 1.8684993212587266e-18,
+      "max_abs_error": 3.469446951953614e-18,
+      "raw_weight_tv": 1.7052600405544753e-06,
+      "sampling": {
+        "direct_first_seed": 57386,
+        "speculative_first_seed": 57387,
+        "accepted": 3049,
+        "top_ids": [
+          1869,
+          4412,
+          1217,
+          441,
+          2073
+        ],
+        "event_probabilities": [
+          0.6638561232576546,
+          0.17858859360750878,
+          0.08983493503410188,
+          0.027417920165667863,
+          0.006896661058741153,
+          0.033405766876326015,
+          0.33058084661470993
+        ],
+        "direct_counts": [
+          2689,
+          754,
+          365,
+          121,
+          31,
+          136,
+          1378
+        ],
+        "speculative_counts": [
+          2717,
+          756,
+          373,
+          102,
+          25,
+          123,
+          1354
+        ],
+        "max_frequency_error": 0.00736198263265464
+      }
+    },
+    {
+      "prompt": "def square(x):\n    return",
+      "prefix_ids": [
+        1604,
+        5222,
+        24,
+        104,
+        727,
+        472,
+        1003
+      ],
+      "temperature": 0.8,
+      "target_softmax_sum": 1.000003394255131,
+      "draft_softmax_sum": 1.0000098053736115,
+      "draft_tv": 0.12661520848548313,
+      "accept_probability": 0.8733847915145168,
+      "output_tv": 1.1230701876382847e-16,
+      "max_abs_error": 2.220446049250313e-16,
+      "raw_weight_tv": 1.4705947271175394e-07,
+      "sampling": {
+        "direct_first_seed": 65578,
+        "speculative_first_seed": 65579,
+        "accepted": 3559,
+        "top_ids": [
+          1792,
+          216,
+          365,
+          24,
+          3975
+        ],
+        "event_probabilities": [
+          0.9718078767825025,
+          0.011144478231063746,
+          0.006979890690570315,
+          0.002324901313308931,
+          0.0012921723915341639,
+          0.006450680591020497,
+          0.9772139582717217
+        ],
+        "direct_counts": [
+          3981,
+          42,
+          34,
+          10,
+          3,
+          26,
+          4002
+        ],
+        "speculative_counts": [
+          3994,
+          43,
+          22,
+          7,
+          3,
+          27,
+          4011
+        ],
+        "max_frequency_error": 0.004488307139516867
+      }
+    },
+    {
+      "prompt": "def square(x):\n    return",
+      "prefix_ids": [
+        1604,
+        5222,
+        24,
+        104,
+        727,
+        472,
+        1003
+      ],
+      "temperature": 1.0,
+      "target_softmax_sum": 1.000018577853333,
+      "draft_softmax_sum": 1.0000257027774961,
+      "draft_tv": 0.24056896953772633,
+      "accept_probability": 0.7594310304622737,
+      "output_tv": 2.344718625180159e-19,
+      "max_abs_error": 1.0842021724855044e-19,
+      "raw_weight_tv": 4.968000886984563e-07,
+      "sampling": {
+        "direct_first_seed": 73770,
+        "speculative_first_seed": 73771,
+        "accepted": 3118,
+        "top_ids": [
+          1792,
+          216,
+          365,
+          24,
+          3975
+        ],
+        "event_probabilities": [
+          0.9091272138950283,
+          0.025480499229985902,
+          0.017524235350769444,
+          0.007272504204333599,
+          0.004545863084448478,
+          0.03604968423543442,
+          0.9310113762424069
+        ],
+        "direct_counts": [
+          3743,
+          90,
+          78,
+          32,
+          22,
+          131,
+          3828
+        ],
+        "speculative_counts": [
+          3741,
+          95,
+          73,
+          24,
+          17,
+          146,
+          3828
+        ],
+        "max_frequency_error": 0.004691145479971737
+      }
+    },
+    {
+      "prompt": "def square(x):\n    return",
+      "prefix_ids": [
+        1604,
+        5222,
+        24,
+        104,
+        727,
+        472,
+        1003,
+        1792,
+        26,
+        104
+      ],
+      "temperature": 0.8,
+      "target_softmax_sum": 1.000000793668776,
+      "draft_softmax_sum": 1.0000019861719103,
+      "draft_tv": 0.05668429790119408,
+      "accept_probability": 0.9433157020988057,
+      "output_tv": 1.8003110438757305e-16,
+      "max_abs_error": 2.220446049250313e-16,
+      "raw_weight_tv": 3.7803873782836544e-07,
+      "sampling": {
+        "direct_first_seed": 81962,
+        "speculative_first_seed": 81963,
+        "accepted": 3857,
+        "top_ids": [
+          198,
+          1116,
+          2367,
+          43,
+          472
+        ],
+        "event_probabilities": [
+          0.8776836581919898,
+          0.09166341450518327,
+          0.00762830581440887,
+          0.0032961540306292773,
+          0.003103811857240218,
+          0.016624655600548377,
+          0.902047820790055
+        ],
+        "direct_counts": [
+          3570,
+          399,
+          40,
+          17,
+          10,
+          60,
+          3671
+        ],
+        "speculative_counts": [
+          3588,
+          377,
+          30,
+          26,
+          10,
+          65,
+          3697
+        ],
+        "max_frequency_error": 0.006101626941989791
+      }
+    },
+    {
+      "prompt": "def square(x):\n    return",
+      "prefix_ids": [
+        1604,
+        5222,
+        24,
+        104,
+        727,
+        472,
+        1003,
+        1792,
+        26,
+        104
+      ],
+      "temperature": 1.0,
+      "target_softmax_sum": 1.0000140560344768,
+      "draft_softmax_sum": 1.0000154995067767,
+      "draft_tv": 0.10119202075663346,
+      "accept_probability": 0.8988079792433664,
+      "output_tv": 1.1003458669857303e-16,
+      "max_abs_error": 1.1102230246251565e-16,
+      "raw_weight_tv": 6.412275103783051e-07,
+      "sampling": {
+        "direct_first_seed": 90154,
+        "speculative_first_seed": 90155,
+        "accepted": 3682,
+        "top_ids": [
+          198,
+          1116,
+          2367,
+          43,
+          472
+        ],
+        "event_probabilities": [
+          0.7778994771760089,
+          0.1276466934807865,
+          0.017466072358557017,
+          0.008926037962834373,
+          0.008506862083208585,
+          0.059554856938604406,
+          0.8504678575129672
+        ],
+        "direct_counts": [
+          3146,
+          549,
+          76,
+          41,
+          37,
+          247,
+          3462
+        ],
+        "speculative_counts": [
+          3233,
+          501,
+          64,
+          33,
+          39,
+          226,
+          3505
+        ],
+        "max_frequency_error": 0.011407163448991064
+      }
+    }
+  ]
+}

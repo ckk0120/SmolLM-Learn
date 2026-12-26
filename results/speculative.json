@@ -1,0 +1,229 @@
+{
+  "draft": "HuggingFaceTB/SmolLM2-135M",
+  "model": "HuggingFaceTB/SmolLM2-360M",
+  "revisions": {
+    "HuggingFaceTB/SmolLM2-135M": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+    "HuggingFaceTB/SmolLM2-360M": "f8027fd0eaeea54caa13c31d31b9fdc459c38b49"
+  },
+  "dtype": "torch.float32",
+  "device": "cpu",
+  "threads": 4,
+  "offline": true,
+  "prompt": "The capital of France is",
+  "k": 3,
+  "max_new_tokens": 24,
+  "mode": "greedy",
+  "temperature": 1.0,
+  "seed": 42,
+  "input_tokens": 5,
+  "token_ids": [
+    7042,
+    30,
+    657,
+    314,
+    260,
+    3995,
+    2240,
+    281,
+    4649,
+    284,
+    260,
+    1796,
+    3995,
+    281,
+    1910,
+    30,
+    657,
+    314,
+    597,
+    260,
+    768,
+    35488,
+    2240,
+    281
+  ],
+  "stop_reason": "length",
+  "target_calls": 10,
+  "prefill_s": 0.1537468999158591,
+  "decode_s": 2.2047222000546753,
+  "proposed": 27,
+  "accepted": 16,
+  "draft_s": 1.1558847995474935,
+  "verify_s": 1.0487029002979398,
+  "rounds": [
+    {
+      "prefix_length": 5,
+      "proposal_ids": [
+        260,
+        3575,
+        282
+      ],
+      "accepted": 0,
+      "rejected_at": 0,
+      "replacement_id": 7042,
+      "bonus_id": null,
+      "output_ids": [
+        7042
+      ],
+      "draft_s": 0.07931159995496273,
+      "verify_s": 0.11075560003519058
+    },
+    {
+      "prefix_length": 6,
+      "proposal_ids": [
+        30,
+        198,
+        198
+      ],
+      "accepted": 1,
+      "rejected_at": 1,
+      "replacement_id": 657,
+      "bonus_id": null,
+      "output_ids": [
+        30,
+        657
+      ],
+      "draft_s": 0.12682429980486631,
+      "verify_s": 0.1081996001303196
+    },
+    {
+      "prefix_length": 8,
+      "proposal_ids": [
+        314,
+        260,
+        3995
+      ],
+      "accepted": 3,
+      "rejected_at": null,
+      "replacement_id": null,
+      "bonus_id": 2240,
+      "output_ids": [
+        314,
+        260,
+        3995,
+        2240
+      ],
+      "draft_s": 0.12062379997223616,
+      "verify_s": 0.12165560014545918
+    },
+    {
+      "prefix_length": 12,
+      "proposal_ids": [
+        281,
+        4649,
+        284
+      ],
+      "accepted": 3,
+      "rejected_at": null,
+      "replacement_id": null,
+      "bonus_id": 260,
+      "output_ids": [
+        281,
+        4649,
+        284,
+        260
+      ],
+      "draft_s": 0.16187359998002648,
+      "verify_s": 0.11512609990313649
+    },
+    {
+      "prefix_length": 16,
+      "proposal_ids": [
+        3575,
+        282,
+        260
+      ],
+      "accepted": 0,
+      "rejected_at": 0,
+      "replacement_id": 1796,
+      "bonus_id": null,
+      "output_ids": [
+        1796
+      ],
+      "draft_s": 0.13957579992711544,
+      "verify_s": 0.09799519996158779
+    },
+    {
+      "prefix_length": 17,
+      "proposal_ids": [
+        3995,
+        281,
+        1910
+      ],
+      "accepted": 3,
+      "rejected_at": null,
+      "replacement_id": null,
+      "bonus_id": 30,
+      "output_ids": [
+        3995,
+        281,
+        1910,
+        30
+      ],
+      "draft_s": 0.11696509993635118,
+      "verify_s": 0.1179768000729382
+    },
+    {
+      "prefix_length": 21,
+      "proposal_ids": [
+        657,
+        314,
+        260
+      ],
+      "accepted": 2,
+      "rejected_at": 2,
+      "replacement_id": 597,
+      "bonus_id": null,
+      "output_ids": [
+        657,
+        314,
+        597
+      ],
+      "draft_s": 0.1469383998773992,
+      "verify_s": 0.12130700005218387
+    },
+    {
+      "prefix_length": 24,
+      "proposal_ids": [
+        260,
+        3995,
+        2240
+      ],
+      "accepted": 1,
+      "rejected_at": 1,
+      "replacement_id": 768,
+      "bonus_id": null,
+      "output_ids": [
+        260,
+        768
+      ],
+      "draft_s": 0.11905410001054406,
+      "verify_s": 0.1244590999558568
+    },
+    {
+      "prefix_length": 26,
+      "proposal_ids": [
+        35488,
+        2240,
+        281
+      ],
+      "accepted": 3,
+      "rejected_at": null,
+      "replacement_id": null,
+      "bonus_id": null,
+      "output_ids": [
+        35488,
+        2240,
+        281
+      ],
+      "draft_s": 0.14471810008399189,
+      "verify_s": 0.13122790004126728
+    }
+  ],
+  "output_tokens": 24,
+  "elapsed_s": 2.3584690999705344,
+  "tokens_per_s": 10.176092618851714,
+  "target_calls_per_token": 0.4166666666666667,
+  "acceptance_rate": 0.5925925925925926,
+  "completion": " Paris. It is the largest city in France and the second largest in Europe. It is also the most populous city in"
+}

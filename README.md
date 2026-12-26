@@ -9,7 +9,7 @@
 
 目标模型逐个生成 token 时，每一步都要执行一次前向计算。推测解码让小模型先提出 K 个候选，再由目标模型一次校验多个位置。我们将验证随机解码是否保持目标分布，并测量减少的目标调用能否抵消起草和校验的开销。
 
-本节提供 A 的单模型基线和双模型接口。基线自行维护 KV 缓存，贪心模式取最大 logit 的索引，随机模式在完整词表上按 `softmax(logits / temperature)` 采样。仅验收脚本用 Transformers 原生 `generate` 作贪心对照。
+仓库提供 A 的单模型基线、双模型接口和 B 的[推测解码实现](speculative.py)。两种解码器自行维护 KV 缓存，贪心模式取最大 logit 的索引，随机模式在完整词表上按 `softmax(logits / temperature)` 采样。仅验收脚本用 Transformers 原生 `generate` 作贪心对照。
 
 ## 环境与运行
 
@@ -99,6 +99,63 @@ print(result.to_dict())
 | `elapsed_s`、`tokens_per_s` | 两阶段时间之和，以及新增 token 数除以该时间。计时排除模型加载、文本编解码、设备搬运和打印。CUDA 在计时边界同步。 |
 
 正式测速时在同一进程中复用已加载模型，预热后再重复计时，并统一设备、线程数、生成预算与解码模式。随机模式使用独立的随机数生成器。重复抽样时应更换 `seed`，固定种子只用于复现单次运行。
+
+## B 的推测解码方法与流程
+
+缓存好两个模型后，运行以下命令。首次下载时去掉 `--offline`。默认输入为 `The capital of France is`，用 `--prompt` 可更换。`--output` 可选，指定后会同时保存包含逐轮日志的 JSON。
+
+```powershell
+uv run python speculative.py --offline --mode greedy --k 3 --max-new-tokens 24 --output results/speculative.json
+uv run python speculative.py --offline --mode sample --k 4 --temperature 0.8 --seed 42 --max-new-tokens 24
+```
+
+### 一轮如何生成多个 token
+
+按原论文[算法 1](https://proceedings.mlr.press/v202/leviathan23a/leviathan23a.pdf)实现随机模式，另用贪心模式做逐 token 对照。记目标分布为 `p`，草稿分布为 `q`，两者使用相同的温度。
+
+1. **连续起草。** 设剩余预算为 `R`。草稿模型逐个生成至多 `min(K, R)` 个候选，遇到 EOS 就停止起草。随机模式要保留每个位置的完整 `q`，因为拒绝后还需要其他词的概率。
+2. **并行校验。** 目标模型一次前向取得多个位置的分数。第 `i` 行预测第 `i` 个候选，条件是已确认的前缀和它之前的候选。首轮的第 0 行来自前缀预填充。
+3. **按顺序接受。** 贪心模式仅接受与目标 `argmax` 一致的候选。随机模式对候选 `x` 以 `min(1, p(x)/q(x))` 的概率接受。首次拒绝后，丢弃该位置及后续草稿；贪心时用目标 `argmax` 替换，随机时按 `max(p-q, 0)` 归一化后补采样。一次拒绝只补一个 token，随后重新起草。
+4. **全接受与停止。** 若全部接受、尚有预算且未输出 EOS，使用最后一行目标分数再生成一个 token。只有实际输出的 EOS 会终止解码，候选 EOS 也可能被拒绝。达到预算时不再追加 token。零预算不会调用模型。
+
+**缓存回滚。** 设本轮起草前的完整前缀长度为 `L`，首次拒绝前接受了 `r` 个候选。两份 KV 缓存都截断到 `L + r`。下一轮将替换 token 和新候选一起送入目标模型，避免额外的单步调用。全接受后，草稿缓存尚未写入最后一个候选，下一轮用它和额外 token 一起补齐。当最后一个候选会触发 EOS 或耗尽预算时，只需算出预测它的分数，无需再把它送入目标模型。
+
+### 逐轮日志示例
+
+下表取自 [SmolLM2 贪心运行记录](results/speculative.json)的前三轮。`K=3`，输出上限为 24，`rejected_at` 从 0 计数。表中均为 token ID。
+
+| 轮次 | 草稿 `proposal_ids` | 接受数 | 处理 | 本轮输出 `output_ids` |
+| --- | --- | ---: | --- | --- |
+| 1 | `[260, 3575, 282]` | 0 | 首位拒绝，用 `7042` 替换 | `[7042]` |
+| 2 | `[30, 198, 198]` | 1 | 中途拒绝，保留 `30`，补 `657` | `[30, 657]` |
+| 3 | `[314, 260, 3995]` | 3 | 全接受，额外生成 `2240` | `[314, 260, 3995, 2240]` |
+
+第 9 轮也全部接受，但剩余预算恰好是 3，因此 `bonus_id` 为 `null`。整次运行接受 16 个候选，提议 27 个，接受率 `16/27 = 59.26%`。另有 5 个替换和 3 个额外 token，共输出 24 个。含预填充共调用目标模型 10 次，即每输出一个 token 调用 `10/24 ≈ 0.417` 次。单次样例用于核对算法与计数，不能据此判定端到端加速。
+
+### C 与 D 的调用接口
+
+```python
+from models import encode, load_pair
+from speculative import generate_speculative
+
+draft, target, tok = load_pair(offline=True)
+ids = encode(tok, "The capital of France is", target.device)
+result = generate_speculative(draft, target, ids, k=3, mode="greedy", max_new_tokens=24)
+print(result.token_ids, result.rounds[0])
+print(result.to_dict())
+```
+
+`SpeculativeResult` 继承基线的 `DecodeResult`，`to_dict()` 保留基线全部字段。随机模式传入 `mode="sample", temperature=0.8, seed=42`。同一设备和配置可固定种子复现；与基线比较时应比较分布，不要求同种子下两者生成相同文本。
+
+| 字段 | 推测解码统计口径 |
+| --- | --- |
+| `rounds` | 按时间排序。`prefix_length` 是含输入的轮前长度。`rejected_at`、`replacement_id`、`bonus_id` 不适用时为 `null`。按顺序拼接 `output_ids` 可还原 `token_ids`。 |
+| `proposed`、`accepted` | 分母包括实际起草但因前面拒绝而丢弃的候选；分子只计接受的草稿，不含替换和额外 token。 |
+| `target_calls` | 计实际目标前向，包含预填充。若首轮只需预填充即可判断唯一候选，该轮不增加调用。 |
+| `prefill_s`、`decode_s` | 两个模型的前缀计算合计，以及之后的整个解码循环。加载、编解码和 JSON 序列化均不计入。 |
+| `draft_s`、`verify_s` | 分别为补齐草稿缓存与起草、目标校验与接受决策及回滚耗时。顶层为逐轮之和，不含预填充。二者已包含在 `decode_s` 内，日志等开销另计在 `decode_s` 中。 |
+
+[离线测试](tests/test_speculative.py)用固定转移表检查两种模式下的三条路径，并用随机初始化的 Llama 检查多轮缓存、贪心对齐和随机复现。只运行 B 的测试可用 `uv run python -m unittest discover -s tests -p test_speculative.py -v`。
 
 ## A 的验收结果
 

@@ -1,0 +1,233 @@
+{
+  "environment": {
+    "python": "3.11.17",
+    "system": "Windows",
+    "torch": "2.9.1+cpu",
+    "transformers": "4.57.6",
+    "device": "cpu",
+    "dtype": "torch.float32",
+    "threads": 4,
+    "attention": "sdpa"
+  },
+  "revisions": {
+    "HuggingFaceTB/SmolLM2-135M": "93efa2f097d58c2a74874c7e644dbc9b0cee75a2",
+    "HuggingFaceTB/SmolLM2-360M": "f8027fd0eaeea54caa13c31d31b9fdc459c38b49"
+  },
+  "tokenizers": {
+    "match": true,
+    "vocab_size": 49152,
+    "special_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "bos": 0,
+    "eos": 0,
+    "pad": null
+  },
+  "greedy_max_new_tokens": 16,
+  "greedy": [
+    {
+      "prompt": "The capital of France is",
+      "matches_native": true,
+      "token_ids": [
+        7042,
+        30,
+        657,
+        314,
+        260,
+        3995,
+        2240,
+        281,
+        4649,
+        284,
+        260,
+        1796,
+        3995,
+        281,
+        1910,
+        30
+      ],
+      "target_calls": 16,
+      "stop_reason": "length"
+    },
+    {
+      "prompt": "Once upon a time,",
+      "matches_native": true,
+      "token_ids": [
+        281,
+        253,
+        1666,
+        1869,
+        2025,
+        28,
+        665,
+        436,
+        253,
+        9077,
+        1379,
+        1217,
+        260,
+        476,
+        61,
+        3549
+      ],
+      "target_calls": 16,
+      "stop_reason": "length"
+    },
+    {
+      "prompt": "def square(x):\n    return",
+      "matches_native": true,
+      "token_ids": [
+        1792,
+        26,
+        104,
+        198,
+        198,
+        1604,
+        20636,
+        24,
+        104,
+        727,
+        472,
+        1003,
+        1792,
+        26,
+        104,
+        26
+      ],
+      "target_calls": 16,
+      "stop_reason": "length"
+    }
+  ],
+  "sample_replay": {
+    "mode": "sample",
+    "max_new_tokens": 16,
+    "seed": 42,
+    "temperature": 0.8,
+    "prompt": "The capital of France is",
+    "identical": true,
+    "token_ids": [
+      7042,
+      30,
+      198,
+      198,
+      31180,
+      36389,
+      29,
+      41221,
+      10600,
+      198,
+      198,
+      26076,
+      2075,
+      281,
+      260,
+      905
+    ]
+  },
+  "absolute_tolerances": {
+    "logits": 0.0001,
+    "probabilities": 1e-05
+  },
+  "cache": {
+    "HuggingFaceTB/SmolLM2-135M": {
+      "prefix_ids": [
+        504,
+        3575,
+        282,
+        4649,
+        314
+      ],
+      "proposal_ids": [
+        7042,
+        28,
+        260,
+        3575,
+        2240
+      ],
+      "replacement_ids": [
+        4528,
+        284
+      ],
+      "block_shape": [
+        6,
+        49152
+      ],
+      "max_abs_error": {
+        "block_vs_full": {
+          "logits": 3.4332275390625e-05,
+          "probabilities": 5.587935447692871e-07
+        },
+        "block_vs_step": {
+          "logits": 3.170967102050781e-05,
+          "probabilities": 1.817941665649414e-06
+        },
+        "rollback_after_0_vs_full": {
+          "logits": 2.5033950805664062e-05,
+          "probabilities": 1.341104507446289e-06
+        },
+        "rollback_after_2_vs_full": {
+          "logits": 2.765655517578125e-05,
+          "probabilities": 1.996755599975586e-06
+        }
+      }
+    },
+    "HuggingFaceTB/SmolLM2-360M": {
+      "prefix_ids": [
+        504,
+        3575,
+        282,
+        4649,
+        314
+      ],
+      "proposal_ids": [
+        7042,
+        28,
+        260,
+        3575,
+        2240
+      ],
+      "replacement_ids": [
+        4528,
+        284
+      ],
+      "block_shape": [
+        6,
+        49152
+      ],
+      "max_abs_error": {
+        "block_vs_full": {
+          "logits": 1.621246337890625e-05,
+          "probabilities": 1.1920928955078125e-06
+        },
+        "block_vs_step": {
+          "logits": 2.384185791015625e-05,
+          "probabilities": 8.344650268554688e-07
+        },
+        "rollback_after_0_vs_full": {
+          "logits": 2.193450927734375e-05,
+          "probabilities": 1.1771917343139648e-06
+        },
+        "rollback_after_2_vs_full": {
+          "logits": 2.3365020751953125e-05,
+          "probabilities": 6.556510925292969e-07
+        }
+      }
+    }
+  }
+}

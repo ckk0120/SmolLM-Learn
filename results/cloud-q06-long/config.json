@@ -1,0 +1,541 @@
+{
+  "args": {
+    "device": "cuda",
+    "threads": 4,
+    "offline": true,
+    "pair": "qwen06",
+    "dtype": "bf16",
+    "temperatures": [
+      0,
+      0.8
+    ],
+    "max_new_tokens": 128,
+    "greedy_runs": 3,
+    "sample_runs": 5,
+    "micro_runs": 20,
+    "warmup_s": 30,
+    "seed": 42,
+    "prompts": "prompts.json",
+    "per_task": null,
+    "output": "results/cloud-q06-long",
+    "resume": false
+  },
+  "prompts": [
+    {
+      "id": "code-15",
+      "task": "code",
+      "text": "def string_sequence(n: int) -> str:\n    \"\"\" Return a string containing space-delimited numbers starting from 0 upto n inclusive.\n    >>> string_sequence(0)\n    '0'\n    >>> string_sequence(5)\n    '0 1 2 3 4 5'\n    \"\"\"\n"
+    },
+    {
+      "id": "code-2",
+      "task": "code",
+      "text": "def truncate_number(number: float) -> float:\n    \"\"\" Given a positive floating point number, it can be decomposed into\n    and integer part (largest integer smaller than given number) and decimals\n    (leftover part always smaller than 1).\n\n    Return the decimal part of the number.\n    >>> truncate_number(3.5)\n    0.5\n    \"\"\"\n"
+    },
+    {
+      "id": "code-59",
+      "task": "code",
+      "text": "def largest_prime_factor(n: int):\n    \"\"\"Return the largest prime factor of n. Assume n > 1 and is not a prime.\n    >>> largest_prime_factor(13195)\n    29\n    >>> largest_prime_factor(2048)\n    2\n    \"\"\"\n"
+    },
+    {
+      "id": "code-16",
+      "task": "code",
+      "text": "def count_distinct_characters(string: str) -> int:\n    \"\"\" Given a string, find out how many distinct characters (regardless of case) does it consist of\n    >>> count_distinct_characters('xyzXYZ')\n    3\n    >>> count_distinct_characters('Jerry')\n    4\n    \"\"\"\n"
+    },
+    {
+      "id": "code-98",
+      "task": "code",
+      "text": "def count_upper(s):\n    \"\"\"\n    Given a string s, count the number of uppercase vowels in even indices.\n    \n    For example:\n    count_upper('aBCdEf') returns 1\n    count_upper('abcdefg') returns 0\n    count_upper('dBBE') returns 0\n    \"\"\"\n"
+    },
+    {
+      "id": "code-82",
+      "task": "code",
+      "text": "def prime_length(string):\n    \"\"\"Write a function that takes a string and returns True if the string\n    length is a prime number or False otherwise\n    Examples\n    prime_length('Hello') == True\n    prime_length('abcdcba') == True\n    prime_length('kittens') == True\n    prime_length('orange') == False\n    \"\"\"\n"
+    },
+    {
+      "id": "code-14",
+      "task": "code",
+      "text": "from typing import List\n\n\ndef all_prefixes(string: str) -> List[str]:\n    \"\"\" Return list of all prefixes from shortest to longest of the input string\n    >>> all_prefixes('abc')\n    ['a', 'ab', 'abc']\n    \"\"\"\n"
+    },
+    {
+      "id": "code-13",
+      "task": "code",
+      "text": "def greatest_common_divisor(a: int, b: int) -> int:\n    \"\"\" Return a greatest common divisor of two integers a and b\n    >>> greatest_common_divisor(3, 5)\n    1\n    >>> greatest_common_divisor(25, 15)\n    5\n    \"\"\"\n"
+    },
+    {
+      "id": "fact-90",
+      "task": "fact",
+      "text": "U.S. Brokers Cease-fire in Western Afghanistan  KABUL (Reuters) - The United States has brokered a  cease-fire between a renegade Afghan militia leader and the  embattled governor"
+    },
+    {
+      "id": "fact-10",
+      "task": "fact",
+      "text": "Group to Propose New High-Speed Wireless Format  LOS ANGELES (Reuters) - A group of technology companies  including Texas Instruments Inc. &lt;TXN.N&gt;, STMicroelectronics"
+    },
+    {
+      "id": "fact-69",
+      "task": "fact",
+      "text": "Suspect charged in abduction, sexual assault of 11-year-old girl (Canadian Press) Canadian Press - LANGLEY, B.C. (CP) - Police have arrested a man in the kidnapping and"
+    },
+    {
+      "id": "fact-5",
+      "task": "fact",
+      "text": "Open Letter Against British Copyright Indoctrination in Schools The British Department for Education and Skills (DfES) recently launched a \"Music Manifesto\" campaign, with the ostensible intention of educating the next generation of British musicians. Unfortunately"
+    },
+    {
+      "id": "fact-3",
+      "task": "fact",
+      "text": "Prediction Unit Helps Forecast Wildfires (AP) AP - It's barely dawn when Mike Fitzpatrick starts his shift with a blur of colorful maps, figures and endless charts, but already he knows what the day will bring. Lightning will"
+    },
+    {
+      "id": "fact-98",
+      "task": "fact",
+      "text": "Delegation Is Delayed Before Reaching Najaf AGHDAD, Iraq, Aug. 17  A delegation of Iraqis was delayed for security reasons today but still intended to visit Najaf to try to convince a"
+    },
+    {
+      "id": "fact-33",
+      "task": "fact",
+      "text": "Man Sought  #36;50M From McGreevey, Aides Say (AP) AP - The man who claims Gov. James E. McGreevey sexually harassed him was pushing for a cash settlement of up to"
+    },
+    {
+      "id": "fact-34",
+      "task": "fact",
+      "text": "Explosions Echo Throughout Najaf NAJAF, Iraq - Explosions and gunfire rattled through the city of Najaf as U.S. troops in armored vehicles and tanks rolled back into the streets here Sunday,"
+    },
+    {
+      "id": "story-64",
+      "task": "story",
+      "text": "Once upon a time, there was a little boy named Timmy. Timmy loved to play outside, but he never listened to his mom when she told him to come inside before dark.\n\nOne day, Timmy was playing outside when he saw"
+    },
+    {
+      "id": "story-78",
+      "task": "story",
+      "text": "Once upon a time, there was a little boy named Timmy. Timmy had a great cushion that he loved to sit on. One day, Timmy decided to march around the house with his cushion. He felt like a king with his cushion throne"
+    },
+    {
+      "id": "story-3",
+      "task": "story",
+      "text": "Once upon a time, there was a thoughtful girl named Sue. Sue loved to help her mom around the house. One day, her mom asked her to wipe the table after they ate their lunch. Sue was happy to help.\n\n"
+    },
+    {
+      "id": "story-72",
+      "task": "story",
+      "text": "Once upon a time, there was a little boy named Timmy. Timmy loved to take pictures with his camera. One day, Timmy went to the park to take some pictures of the flowers and the trees. \n\nWhile he was taking pictures"
+    },
+    {
+      "id": "story-25",
+      "task": "story",
+      "text": "One day, a girl named Lily and a boy named Tom were playing in their room. They liked to watch videos on their big TV. Their favorite video was about a big, impressive dog that could do many tricks.\n\nLily began"
+    },
+    {
+      "id": "story-92",
+      "task": "story",
+      "text": "Once upon a time, there was a little girl named Lily. She loved to play outside in her yard. One day, she saw a tall hedge in her yard. It was so tall that she couldn't see over it.\n\n"
+    },
+    {
+      "id": "story-84",
+      "task": "story",
+      "text": "Once upon a time, there was an octopus named Otto. Otto loved to dance in the ocean. He would wiggle and jiggle his tentacles to the music of the waves. One day, Otto met a little fish named Finny"
+    },
+    {
+      "id": "story-90",
+      "task": "story",
+      "text": "Once upon a time, there was a woman named Lily. She loved to go for walks in the park. One day, she met a rude man who said mean things to her. \n\nThe woman asked, \"Why are you being"
+    }
+  ],
+  "blocks": 192,
+  "draft": "Qwen/Qwen3-0.6B-Base",
+  "target": "Qwen/Qwen3-8B-Base",
+  "revisions": {
+    "Qwen/Qwen3-0.6B-Base": "da87bfb608c14b7cf20ba1ce41287e8de496c0cd",
+    "Qwen/Qwen3-8B-Base": "49e3418fbbbca6ecbdf9608b4d22e5a407081db4"
+  },
+  "python": "3.12.3",
+  "torch": "2.8.0+cu128",
+  "transformers": "4.57.6",
+  "cuda": "12.8",
+  "hardware": "NVIDIA GeForce RTX 5090",
+  "attention": "sdpa",
+  "cache": {
+    "Qwen/Qwen3-0.6B-Base": {
+      "prefix_ids": [
+        785,
+        6722,
+        315,
+        9625,
+        374
+      ],
+      "proposal_ids": [
+        12095,
+        11,
+        279,
+        6722,
+        3283
+      ],
+      "replacement_ids": [
+        7148,
+        323
+      ],
+      "block_shape": [
+        6,
+        151936
+      ],
+      "max_abs_error": {
+        "block_vs_full": {
+          "logits": 0.3125,
+          "probabilities": 0.011783227324485779
+        },
+        "block_vs_step": {
+          "logits": 0.4375,
+          "probabilities": 0.017771780490875244
+        },
+        "rollback_after_0_vs_full": {
+          "logits": 0.2265625,
+          "probabilities": 0.026929646730422974
+        },
+        "rollback_after_2_vs_full": {
+          "logits": 0.328125,
+          "probabilities": 0.015950024127960205
+        }
+      }
+    },
+    "Qwen/Qwen3-8B-Base": {
+      "prefix_ids": [
+        785,
+        6722,
+        315,
+        9625,
+        374
+      ],
+      "proposal_ids": [
+        12095,
+        11,
+        279,
+        6722,
+        3283
+      ],
+      "replacement_ids": [
+        7148,
+        323
+      ],
+      "block_shape": [
+        6,
+        151936
+      ],
+      "max_abs_error": {
+        "block_vs_full": {
+          "logits": 0.3125,
+          "probabilities": 0.03708183765411377
+        },
+        "block_vs_step": {
+          "logits": 0.28125,
+          "probabilities": 0.029642947018146515
+        },
+        "rollback_after_0_vs_full": {
+          "logits": 0.25,
+          "probabilities": 0.03556855022907257
+        },
+        "rollback_after_2_vs_full": {
+          "logits": 0.375,
+          "probabilities": 0.00958472490310669
+        }
+      }
+    }
+  },
+  "gpu_after_warmup": {
+    "pstate": "P1",
+    "sm_mhz": 2895.0,
+    "mem_mhz": 13801.0,
+    "temp_c": 51.0,
+    "power_w": 225.38
+  },
+  "micro": {
+    "64": {
+      "seconds": {
+        "draft_1": [
+          0.011699952185153961,
+          0.011643551290035248,
+          0.011607281863689423,
+          0.016116753220558167,
+          0.011709935963153839,
+          0.011732347309589386,
+          0.011780701577663422,
+          0.011874273419380188,
+          0.011789150536060333,
+          0.011723965406417847,
+          0.011665277183055878,
+          0.011645384132862091,
+          0.01178886741399765,
+          0.011638835072517395,
+          0.011660866439342499,
+          0.011689767241477966,
+          0.011936478316783905,
+          0.011805534362792969,
+          0.011648334562778473,
+          0.011673830449581146
+        ],
+        "target_1": [
+          0.01560741662979126,
+          0.015601791441440582,
+          0.015586666762828827,
+          0.015507891774177551,
+          0.015530169010162354,
+          0.015553578734397888,
+          0.015621870756149292,
+          0.01554650068283081,
+          0.015597857534885406,
+          0.015612304210662842,
+          0.015597522258758545,
+          0.015589267015457153,
+          0.015613719820976257,
+          0.015644915401935577,
+          0.015588253736495972,
+          0.015616834163665771,
+          0.015586115419864655,
+          0.015578068792819977,
+          0.015517480671405792,
+          0.01566202938556671
+        ],
+        "target_2": [
+          0.018485210835933685,
+          0.018379688262939453,
+          0.018344901502132416,
+          0.01857796311378479,
+          0.018396951258182526,
+          0.01840866357088089,
+          0.018244192004203796,
+          0.018298447132110596,
+          0.018305659294128418,
+          0.01832069456577301,
+          0.01830875128507614,
+          0.018306009471416473,
+          0.022253505885601044,
+          0.018348857760429382,
+          0.018313296139240265,
+          0.018305234611034393,
+          0.022858507931232452,
+          0.018342338502407074,
+          0.01843145489692688,
+          0.01836252212524414
+        ],
+        "target_3": [
+          0.018446795642375946,
+          0.018476448953151703,
+          0.01838500052690506,
+          0.018238551914691925,
+          0.018438421189785004,
+          0.018246114253997803,
+          0.018315717577934265,
+          0.018276646733283997,
+          0.021555356681346893,
+          0.01832522451877594,
+          0.018329046666622162,
+          0.018334515392780304,
+          0.018349818885326385,
+          0.018238365650177002,
+          0.018281981348991394,
+          0.018383346498012543,
+          0.018343254923820496,
+          0.018386200070381165,
+          0.01832999289035797,
+          0.018468298017978668
+        ],
+        "target_5": [
+          0.01833730936050415,
+          0.018321312963962555,
+          0.018319346010684967,
+          0.018344849348068237,
+          0.018420979380607605,
+          0.01824924349784851,
+          0.018310174345970154,
+          0.01831623911857605,
+          0.018304117023944855,
+          0.01839476078748703,
+          0.01850598305463791,
+          0.01838107407093048,
+          0.018333420157432556,
+          0.018283970654010773,
+          0.018450863659381866,
+          0.018356062471866608,
+          0.01838076114654541,
+          0.0183141827583313,
+          0.01838480681180954,
+          0.018507808446884155
+        ],
+        "target_9": [
+          0.01833675056695938,
+          0.018362872302532196,
+          0.018278852105140686,
+          0.01835845410823822,
+          0.018365763127803802,
+          0.018731258809566498,
+          0.018293559551239014,
+          0.018328092992305756,
+          0.018277116119861603,
+          0.018421493470668793,
+          0.018438048660755157,
+          0.018336325883865356,
+          0.018496684730052948,
+          0.018346592783927917,
+          0.01826484501361847,
+          0.0184161514043808,
+          0.01879832148551941,
+          0.018305301666259766,
+          0.018359042704105377,
+          0.018277794122695923
+        ]
+      },
+      "c": 0.7506347621254617,
+      "v": {
+        "1": 1.0,
+        "2": 1.1765802160628025,
+        "3": 1.176067532765384,
+        "5": 1.1762082459350856,
+        "9": 1.1769421523142418
+      }
+    },
+    "256": {
+      "seconds": {
+        "draft_1": [
+          0.012027189135551453,
+          0.011956535279750824,
+          0.01192522794008255,
+          0.011959463357925415,
+          0.011832743883132935,
+          0.011864371597766876,
+          0.011870816349983215,
+          0.011853024363517761,
+          0.011896118521690369,
+          0.01185249537229538,
+          0.011760123074054718,
+          0.011884801089763641,
+          0.01187848299741745,
+          0.011909887194633484,
+          0.011950023472309113,
+          0.011920347809791565,
+          0.011932767927646637,
+          0.011955402791500092,
+          0.011936932802200317,
+          0.011906079947948456
+        ],
+        "target_1": [
+          0.01582925021648407,
+          0.015740960836410522,
+          0.017352432012557983,
+          0.0157012939453125,
+          0.015687622129917145,
+          0.015732303261756897,
+          0.01580151915550232,
+          0.015704289078712463,
+          0.015745021402835846,
+          0.01575787365436554,
+          0.015763461589813232,
+          0.015686586499214172,
+          0.015717849135398865,
+          0.015826992690563202,
+          0.015744738280773163,
+          0.01579241454601288,
+          0.015775665640830994,
+          0.015836268663406372,
+          0.015739239752292633,
+          0.015650302171707153
+        ],
+        "target_2": [
+          0.018372081220149994,
+          0.018341965973377228,
+          0.018320634961128235,
+          0.018176518380641937,
+          0.01827322691679001,
+          0.018286816775798798,
+          0.018340066075325012,
+          0.018241427838802338,
+          0.018331751227378845,
+          0.01827181875705719,
+          0.019178375601768494,
+          0.01835029572248459,
+          0.018376730382442474,
+          0.018358200788497925,
+          0.018372423946857452,
+          0.01855563372373581,
+          0.01836850494146347,
+          0.01834569126367569,
+          0.018320240080356598,
+          0.018379636108875275
+        ],
+        "target_3": [
+          0.018381066620349884,
+          0.018474027514457703,
+          0.018278226256370544,
+          0.01834893971681595,
+          0.01826351135969162,
+          0.01829417794942856,
+          0.01826038956642151,
+          0.018281981348991394,
+          0.018339119851589203,
+          0.018384061753749847,
+          0.018268875777721405,
+          0.018212594091892242,
+          0.01843348890542984,
+          0.01830171048641205,
+          0.01840529590845108,
+          0.018426135182380676,
+          0.018491216003894806,
+          0.018348313868045807,
+          0.018357865512371063,
+          0.018419943749904633
+        ],
+        "target_5": [
+          0.018373891711235046,
+          0.018343493342399597,
+          0.018302269279956818,
+          0.01831716299057007,
+          0.01828562468290329,
+          0.022123463451862335,
+          0.0183870792388916,
+          0.018219105899333954,
+          0.018314778804779053,
+          0.018230751156806946,
+          0.018286995589733124,
+          0.018380895256996155,
+          0.01839003711938858,
+          0.01832631230354309,
+          0.01824451982975006,
+          0.018288113176822662,
+          0.018375523388385773,
+          0.018405020236968994,
+          0.018393978476524353,
+          0.018381230533123016
+        ],
+        "target_9": [
+          0.018523119390010834,
+          0.018365174531936646,
+          0.01908981055021286,
+          0.01840043067932129,
+          0.018373936414718628,
+          0.01840011030435562,
+          0.018397070467472076,
+          0.018395982682704926,
+          0.018430955708026886,
+          0.018420375883579254,
+          0.018386848270893097,
+          0.01846492290496826,
+          0.018409401178359985,
+          0.01851135492324829,
+          0.01842285692691803,
+          0.018408767879009247,
+          0.01845194399356842,
+          0.01836933195590973,
+          0.01846768707036972,
+          0.018418990075588226
+        ]
+      },
+      "c": 0.7563083167947637,
+      "v": {
+        "1": 1.0,
+        "2": 1.165066282044366,
+        "3": 1.1653710270759337,
+        "5": 1.164499380572599,
+        "9": 1.169535481501882
+      }
+    }
+  }
+}

@@ -11,6 +11,8 @@
 
 仓库提供 A 的单模型基线与双模型接口、B 的[推测解码实现](speculative.py)和 C 的[分布保持推导与验证](docs/distribution.md)。两种解码器自行维护 KV 缓存，贪心模式取最大 logit 的索引，随机模式在完整词表上按 `softmax(logits / temperature)` 采样。仅验收脚本用 Transformers 原生 `generate` 作贪心对照。
 
+[性能实验设计](docs/experiment_design.md)用同一批前缀配对测量目标基线和四种草稿长度，分别回答调用减少了多少、起草和校验花了多久、包含预填充后是否真的更快；完整实测结果、统计检验与机制分析见[实验报告](docs/experiment_report.md)。
+
 ## 环境与运行
 
 在仓库根目录执行。以下命令使用 Python 3.11、[uv](https://github.com/astral-sh/uv) 和 CPU 版 PyTorch。已建好虚拟环境时，从第三行开始即可。
@@ -33,6 +35,20 @@ uv run python verify.py --offline --output results/verification.json
 ```
 
 也可直接使用虚拟环境的 Python，例如 Windows 下的 `.\.venv\Scripts\python.exe baseline.py --offline`。命令行默认 `--device cpu --threads 4`，模型使用 FP32、评估模式和单条无填充输入。若单独安装了支持显卡的 PyTorch，可指定 `--device cuda`。这里的验收数据均来自 CPU。
+
+## 运行性能实验
+
+在安装了 CUDA 版 PyTorch 的环境中执行。第一次运行会下载所需权重，已有缓存时可加 `--offline`。每次实验指定一个新目录，程序会自动生成汇总表。
+
+```powershell
+python verify.py --device cuda --output results/gpu-check.json
+python verify_distribution.py --device cuda --samples 4096 --output results/gpu-distribution.json
+python benchmark.py --device cuda --temperatures 0 0.6 0.8 1 --output results/gpu-small
+python benchmark.py --device cpu --threads 4 --output results/cpu-small
+python report.py results/gpu-small results/cpu-small --output results/report
+```
+
+运行参数、单次试跑和扩展模型命令见[实验设计](docs/experiment_design.md)。先看 `summary.csv` 中 `task=all` 的 `e2e_x` 和区间，再核对 `pooled_e2e_x`、`full_e2e_x` 和 `greedy_mismatches`。加速比大于 1 表示提速。用 `python analyze.py results/gpu-small` 可从原始记录重算表格，用 `python report.py ... --output results/report` 可统一生成 H1–H6 假设检验、GPU 频温核查和 5 张核心图表（需额外安装 [requirements-analysis.txt](requirements-analysis.txt)）。
 
 ## 模型与分词器
 
@@ -130,7 +146,7 @@ uv run python speculative.py --offline --mode sample --k 4 --temperature 0.8 --s
 | 2 | `[30, 198, 198]` | 1 | 中途拒绝，保留 `30`，补 `657` | `[30, 657]` |
 | 3 | `[314, 260, 3995]` | 3 | 全接受，额外生成 `2240` | `[314, 260, 3995, 2240]` |
 
-第 9 轮也全部接受，但剩余预算恰好是 3，因此 `bonus_id` 为 `null`。整次运行接受 16 个候选，提议 27 个，接受率 `16/27 = 59.26%`。另有 5 个替换和 3 个额外 token，共输出 24 个。含预填充共调用目标模型 10 次，即每输出一个 token 调用 `10/24 ≈ 0.417` 次。单次样例用于核对算法与计数，不能据此判定端到端加速。
+第 9 轮也全部接受，但剩余预算恰好是 3，因此 `bonus_id` 为 `null`。整次运行起草 27 个候选，接受 16 个，拒绝 5 个，剩下 6 个未经检查就被丢弃。草稿利用率为 `16/27 = 59.26%`，条件接受率为 `16/21 = 76.19%`。另有 5 个替换和 3 个额外 token，共输出 24 个。含预填充共调用目标模型 10 次，即每输出一个 token 调用 `10/24 ≈ 0.417` 次。单次样例用于核对算法与计数，不能据此判定端到端加速。
 
 ### C 与 D 的调用接口
 
@@ -151,6 +167,7 @@ print(result.to_dict())
 | --- | --- |
 | `rounds` | 按时间排序。`prefix_length` 是含输入的轮前长度。`rejected_at`、`replacement_id`、`bonus_id` 不适用时为 `null`。按顺序拼接 `output_ids` 可还原 `token_ids`。 |
 | `proposed`、`accepted` | 分母包括实际起草但因前面拒绝而丢弃的候选；分子只计接受的草稿，不含替换和额外 token。 |
+| `tested`、`conditional_acceptance_rate` | 实际检验数等于接受数加首次拒绝次数。理论模型使用 `accepted / tested`，历史字段 `acceptance_rate` 仍表示 `accepted / proposed`。 |
 | `target_calls` | 计实际目标前向，包含预填充。若首轮只需预填充即可判断唯一候选，该轮不增加调用。 |
 | `prefill_s`、`decode_s` | 两个模型的前缀计算合计，以及之后的整个解码循环。加载、编解码和 JSON 序列化均不计入。 |
 | `draft_s`、`verify_s` | 分别为补齐草稿缓存与起草、目标校验与接受决策及回滚耗时。顶层为逐轮之和，不含预填充。二者已包含在 `decode_s` 内，日志等开销另计在 `decode_s` 中。 |

@@ -82,6 +82,16 @@ class DecodingTests(unittest.TestCase):
             self.assertEqual((result.token_ids, result.stop_reason), ([0], "eos"))
             forward.assert_called_once()
 
+    def test_multi_eos_list_stops_immediately(self):
+        rows = torch.tensor([[1.0, 2.0, 9.0]])
+        with (
+            patch.object(self.model.generation_config, "eos_token_id", [0, 2]),
+            patch("baseline.forward_tokens", return_value=(rows, None)) as forward,
+        ):
+            result = generate_baseline(self.model, self.ids, max_new_tokens=5)
+            self.assertEqual((result.token_ids, result.stop_reason), ([2], "eos"))
+            forward.assert_called_once()
+
     def test_sampling_uses_full_distribution_and_private_rng(self):
         before = torch.random.get_rng_state()
         actual = generate_baseline(
@@ -102,9 +112,11 @@ class DecodingTests(unittest.TestCase):
     def test_invalid_requests(self):
         for kwargs in (
             dict(max_new_tokens=-1),
+            dict(max_new_tokens=True),
             dict(max_new_tokens=30),
             dict(mode="beam"),
             dict(mode="sample", temperature=0),
+            dict(mode="sample", temperature=True),
             dict(temperature=float("nan")),
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
@@ -112,8 +124,9 @@ class DecodingTests(unittest.TestCase):
         for ids in (self.ids[0], self.ids[:, :0], self.ids.expand(2, -1)):
             with self.assertRaises(ValueError):
                 forward_tokens(self.model, ids)
-        with self.assertRaises(ValueError):
-            probabilities(torch.ones(2), float("inf"))
+        for bad_temp in (float("inf"), True):
+            with self.assertRaises(ValueError):
+                probabilities(torch.ones(2), bad_temp)
 
     @torch.inference_mode()
     def test_block_alignment_and_rollback(self):
@@ -138,7 +151,7 @@ class DecodingTests(unittest.TestCase):
 
     def test_truncate_bounds_and_reuse(self):
         expected, cache = forward_tokens(self.model, self.ids)
-        for bad in (-1, 4, 1.5):
+        for bad in (-1, 4, 1.5, True):
             with self.assertRaises(ValueError):
                 truncate_cache(cache, bad)
         self.assertEqual(cache.get_seq_length(), 3)

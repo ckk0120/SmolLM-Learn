@@ -1,0 +1,3 @@
+# Optional analysis and plotting dependencies for report.py
+scipy>=1.14
+matplotlib>=3.9

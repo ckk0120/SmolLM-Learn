@@ -32,20 +32,21 @@ LOGIT_ATOL = 1e-4
 PROB_ATOL = 1e-5
 
 
-def compare(actual, expected, label):
+def compare(actual, expected, label, *, strict=True):
     """Use absolute tolerances so near-zero and large entries face the same test."""
     result = {}
     for key, x, y, atol in (
         ("logits", actual, expected, LOGIT_ATOL),
         ("probabilities", probabilities(actual), probabilities(expected), PROB_ATOL),
     ):
-        torch.testing.assert_close(x, y, atol=atol, rtol=0, msg=lambda msg: f"{label} {key}: {msg}")
+        if strict:
+            torch.testing.assert_close(x, y, atol=atol, rtol=0, msg=lambda msg: f"{label} {key}: {msg}")
         result[key] = (x - y).abs().max().item()
     return result
 
 
 @torch.inference_mode()
-def check_cache(model, tokenizer):
+def check_cache(model, tokenizer, *, strict=True):
     prefix = encode(tokenizer, DEFAULT_PROMPT, model.device)
     proposals = encode(tokenizer, " Paris, the capital city", model.device)
     replacement = encode(tokenizer, " London and", model.device)
@@ -65,8 +66,8 @@ def check_cache(model, tokenizer):
         row, step_cache = forward_tokens(model, token, step_cache)
         step_rows.append(row)
     errors = {
-        "block_vs_full": compare(block, reference, "block vs full"),
-        "block_vs_step": compare(block, torch.cat(step_rows), "block vs step"),
+        "block_vs_full": compare(block, reference, "block vs full", strict=strict),
+        "block_vs_step": compare(block, torch.cat(step_rows), "block vs step", strict=strict),
     }
 
     # Rebuild a candidate branch before each rollback. A different suffix makes
@@ -85,7 +86,7 @@ def check_cache(model, tokenizer):
         fresh = model(input_ids=ids, use_cache=False).logits[0, keep:].float()
         if branch.get_seq_length() != ids.size(1):
             raise AssertionError("Incorrect length after resuming")
-        errors[f"rollback_after_{accepted}_vs_full"] = compare(tail, fresh, f"keep={keep}")
+        errors[f"rollback_after_{accepted}_vs_full"] = compare(tail, fresh, f"keep={keep}", strict=strict)
     return {
         "prefix_ids": prefix[0].tolist(),
         "proposal_ids": proposals[0].tolist(),
@@ -145,7 +146,7 @@ def verify(args):
             "device": str(target.device),
             "dtype": str(target.dtype),
             "threads": torch.get_num_threads(),
-            "attention": target.config._attn_implementation,
+            "attention": getattr(target.config, "_attn_implementation", None),
         },
         "revisions": REVISIONS,
         "tokenizers": {

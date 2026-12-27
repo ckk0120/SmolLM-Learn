@@ -67,8 +67,10 @@ class PathTests(unittest.TestCase):
                 self.assertEqual(self.draft.calls[3], ([1], [2]))
                 self.assertEqual(self.draft.calls[6], ([1, 2, 3], [4]))
                 stats = result.to_dict()
-                self.assertEqual((result.accepted, result.proposed), (4, 9))
+                self.assertEqual((result.accepted, result.proposed, result.tested), (4, 9, 6))
                 self.assertEqual(stats["acceptance_rate"], 4 / 9)
+                self.assertEqual(stats["tested"], 6)
+                self.assertEqual(stats["conditional_acceptance_rate"], 4 / 6)
                 self.assertEqual(stats["target_calls_per_token"], 4 / 7)
                 self.assertEqual(result.target_calls, len(self.target.calls))
                 self.assertEqual(result.draft_s, sum(r.draft_s for r in result.rounds))
@@ -97,6 +99,8 @@ class PathTests(unittest.TestCase):
     def test_budget_and_all_accept_catch_up(self):
         zero = generate_speculative(self.draft, self.target, self.ids, max_new_tokens=0)
         self.assertIsNone(zero.to_dict()["acceptance_rate"])
+        self.assertEqual(zero.tested, 0)
+        self.assertIsNone(zero.to_dict()["conditional_acceptance_rate"])
         self.assertEqual((zero.target_calls, self.draft.calls, self.target.calls), (0, [], []))
         self.draft.transitions = self.target.transitions
         result = generate_speculative(self.draft, self.target, self.ids, k=2, max_new_tokens=5)
@@ -105,9 +109,17 @@ class PathTests(unittest.TestCase):
         self.assertEqual([r.bonus_id for r in result.rounds], [4, None])
         self.assertEqual(self.target.calls[-1], ([1, 2, 3], [4, 5]))
 
+    def test_multi_eos_list_stops_speculative(self):
+        self.target.generation_config.eos_token_id = [0, 4]
+        self.draft.transitions = self.target.transitions
+        result = generate_speculative(self.draft, self.target, self.ids, k=4, max_new_tokens=10)
+        self.assertEqual((result.token_ids, result.stop_reason), ([2, 3, 4], "eos"))
+        self.assertIsNone(result.rounds[-1].bonus_id)
+
     def test_invalid_requests(self):
-        for kwargs in (dict(k=0), dict(k=1.5), dict(mode="bad"), dict(temperature=0),
-                       dict(max_new_tokens=-1), dict(max_new_tokens=32)):
+        for kwargs in (dict(k=0), dict(k=1.5), dict(k=True), dict(mode="bad"), dict(temperature=0),
+                       dict(temperature=True), dict(max_new_tokens=-1), dict(max_new_tokens=True),
+                       dict(max_new_tokens=32)):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 generate_speculative(self.draft, self.target, self.ids, **kwargs)
 
@@ -119,6 +131,8 @@ class PathTests(unittest.TestCase):
             with patch("torch.rand", return_value=torch.tensor(u)):
                 actual = _verify(p.log(), [0], q, 1.0, torch.Generator(), None, 2)
                 self.assertEqual(actual, expected)
+        with self.assertRaises(ValueError):
+            _verify(p.log(), [0], [torch.tensor([0.0, 0.5, 0.5])], 1.0, torch.Generator(), None, 2)
 
 
 class ModelTests(unittest.TestCase):

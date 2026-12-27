@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -10,8 +11,8 @@ import torch
 
 from baseline import DEFAULT_PROMPT, DecodeResult, add_runtime_args, configure_runtime, timestamp
 from models import (
-    DRAFT, REVISIONS, TARGET, encode, forward_tokens, load_pair, probabilities,
-    score_block, truncate_cache,
+    DRAFT, REVISIONS, TARGET, encode, eos_token_ids, forward_tokens, load_pair,
+    probabilities, score_block, truncate_cache,
 )
 
 
@@ -34,13 +35,39 @@ class SpeculativeResult(DecodeResult):
     verify_s: float = 0.0
     rounds: list[RoundLog] = field(default_factory=list)
 
+    @property
+    def tested(self) -> int:
+        """Number of draft proposals actually tested (excluding discarded suffixes)."""
+        return self.accepted + sum(r.rejected_at is not None for r in self.rounds)
+
+    @property
+    def conditional_acceptance_rate(self) -> float | None:
+        """Empirical per-position acceptance probability alpha = accepted / tested."""
+        return self.accepted / self.tested if self.tested else None
+
+    def to_dict(self) -> dict:
+        return {
+            **super().to_dict(),
+            "tested": self.tested,
+            "conditional_acceptance_rate": self.conditional_acceptance_rate,
+        }
+
 
 def _draw(weights, rng):
     return torch.multinomial(weights, 1, generator=rng).item()
 
 
+def _normalize_eos(eos) -> frozenset[int]:
+    if eos is None:
+        return frozenset()
+    if isinstance(eos, int) and not isinstance(eos, bool):
+        return frozenset((eos,))
+    return frozenset(eos)
+
+
 def _verify(scores, proposals, draft_probs, temperature, rng, eos, remaining):
     """Return the accepted prefix length, optional replacement and optional bonus."""
+    eos_ids = _normalize_eos(eos)
     if rng is None:
         choices = scores.argmax(dim=-1).tolist()
         for i, token in enumerate(proposals):
@@ -50,7 +77,8 @@ def _verify(scores, proposals, draft_probs, temperature, rng, eos, remaining):
         target_probs = probabilities(scores, temperature)
         for i, token in enumerate(proposals):
             p, q = target_probs[i], draft_probs[i]
-            # q[token] is positive because this token was sampled from q.
+            if q[token] <= 0:
+                raise ValueError(f"Draft probability for proposed token {token} must be positive")
             if torch.rand((), device=p.device, generator=rng) >= p[token] / q[token]:
                 # multinomial normalizes nonnegative weights. Only a rounding
                 # discrepancy between nearly identical distributions can empty them.
@@ -58,10 +86,54 @@ def _verify(scores, proposals, draft_probs, temperature, rng, eos, remaining):
                 return i, _draw(residual if residual.sum() > 0 else p, rng), None
 
     n = len(proposals)
-    if n == remaining or proposals[-1] == eos:
+    if n == remaining or proposals[-1] in eos_ids:
         return n, None, None
     bonus = choices[n] if rng is None else _draw(target_probs[n], rng)
     return n, None, bonus
+
+
+def _draft_round(draft, draft_rows, draft_kv, input_ids, emitted_tokens, prefix, k, remaining,
+                 temperature, rng, eos_ids):
+    """Catch up the draft KV cache and sample up to min(k, remaining) proposals."""
+    # The last proposal is sampled but never fed back during drafting. After
+    # all-accept, catch it up together with the bonus in one draft forward.
+    if emitted_tokens:
+        missing = prefix - draft_kv.get_seq_length()
+        tail = input_ids.new_tensor([emitted_tokens[-missing:]])
+        draft_rows, draft_kv = forward_tokens(draft, tail, draft_kv, last_only=True)
+    proposals, draft_probs = [], []
+    for i in range(min(k, remaining)):
+        if i:
+            draft_rows, draft_kv = forward_tokens(draft, choice.reshape(1, 1), draft_kv)
+        if rng is None:
+            choice = draft_rows[-1].argmax()
+        else:
+            q = probabilities(draft_rows[-1], temperature)
+            draft_probs.append(q)
+            choice = torch.multinomial(q, 1, generator=rng)
+        token = choice.item()
+        proposals.append(token)
+        if token in eos_ids:
+            break
+    return proposals, draft_probs, draft_rows, draft_kv
+
+
+def _score_round(target, target_rows, target_kv, input_ids, emitted_tokens, proposals, remaining,
+                 eos_ids):
+    """Score the drafted block with one fused target forward when needed."""
+    # The final proposal needs a score, but not a KV entry or bonus logits
+    # if accepting it would stop generation. Prefill may already suffice.
+    terminal = len(proposals) == remaining or proposals[-1] in eos_ids
+    block = proposals[:-1] if terminal else proposals
+    if not emitted_tokens:
+        if not block:
+            return target_rows, target_kv, 0
+        scores = score_block(target, target_kv, target_rows[-1], input_ids.new_tensor([block]))
+        return scores, target_kv, 1
+    # Fuse the previous replacement/bonus and new proposals in one call.
+    pending = input_ids.new_tensor([[emitted_tokens[-1], *block]])
+    scores, target_kv = forward_tokens(target, pending, target_kv)
+    return scores, target_kv, 1
 
 
 @torch.inference_mode()
@@ -77,13 +149,13 @@ def generate_speculative(
     seed: int = 42,
 ) -> SpeculativeResult:
     """Generate new IDs only. Pass the models in load_pair() order."""
-    if type(k) is not int or k < 1:
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
         raise ValueError("k must be a positive integer")
-    if type(max_new_tokens) is not int or max_new_tokens < 0:
+    if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 0:
         raise ValueError("max_new_tokens must be a non-negative integer")
     if mode not in ("greedy", "sample"):
         raise ValueError("mode must be greedy or sample")
-    if not math.isfinite(temperature) or temperature <= 0:
+    if isinstance(temperature, bool) or not math.isfinite(temperature) or temperature <= 0:
         raise ValueError("temperature must be positive and finite")
     if input_ids.ndim != 2 or input_ids.size(0) != 1 or not input_ids.size(1):
         raise ValueError("Expected non-empty input_ids of shape [1, T]")
@@ -98,7 +170,7 @@ def generate_speculative(
 
     device = input_ids.device
     rng = torch.Generator(device=device).manual_seed(seed) if mode == "sample" else None
-    eos = target.generation_config.eos_token_id
+    eos_ids = eos_token_ids(target)
     start = timestamp(device)
     target_rows, target_kv = forward_tokens(target, input_ids, last_only=True)
     result.target_calls = 1
@@ -107,47 +179,24 @@ def generate_speculative(
     result.prefill_s = prefilled - start
 
     while result.output_tokens < max_new_tokens:
-        begin = timestamp(device)
+        # Both stages already read their decisions on the host (.item/.tolist).
+        # Use the same synchronized outer timing boundaries as the baseline.
+        begin = time.perf_counter()
         prefix = input_ids.size(1) + result.output_tokens
         remaining = max_new_tokens - result.output_tokens
-        # The last proposal is sampled but never fed back during drafting. After
-        # all-accept, catch it up together with the bonus in one draft forward.
-        if result.output_tokens:
-            missing = prefix - draft_kv.get_seq_length()
-            tail = input_ids.new_tensor([result.token_ids[-missing:]])
-            draft_rows, draft_kv = forward_tokens(draft, tail, draft_kv, last_only=True)
-        proposals, draft_probs = [], []
-        for i in range(min(k, remaining)):
-            if i:
-                last = input_ids.new_tensor([[proposals[-1]]])
-                draft_rows, draft_kv = forward_tokens(draft, last, draft_kv)
-            if rng is None:
-                token = draft_rows[-1].argmax().item()
-            else:
-                q = probabilities(draft_rows[-1], temperature)
-                draft_probs.append(q)
-                token = _draw(q, rng)
-            proposals.append(token)
-            if token == eos:
-                break
-        drafted = timestamp(device)
+        proposals, draft_probs, draft_rows, draft_kv = _draft_round(
+            draft, draft_rows, draft_kv, input_ids, result.token_ids, prefix, k, remaining,
+            temperature, rng, eos_ids,
+        )
+        drafted = time.perf_counter()
 
-        # The final proposal needs a score, but not a KV entry or bonus logits
-        # if accepting it would stop generation. Prefill may already suffice.
-        terminal = len(proposals) == remaining or proposals[-1] == eos
-        block = proposals[:-1] if terminal else proposals
-        if not result.output_tokens:
-            scores = target_rows
-            if block:
-                scores = score_block(target, target_kv, target_rows[-1], input_ids.new_tensor([block]))
-                result.target_calls += 1
-        else:
-            # Fuse the previous replacement/bonus and new proposals in one call.
-            pending = input_ids.new_tensor([[result.token_ids[-1], *block]])
-            scores, target_kv = forward_tokens(target, pending, target_kv)
-            result.target_calls += 1
+        scores, target_kv, calls = _score_round(
+            target, target_rows, target_kv, input_ids, result.token_ids, proposals, remaining,
+            eos_ids,
+        )
+        result.target_calls += calls
         accepted, replacement, bonus = _verify(
-            scores, proposals, draft_probs, temperature, rng, eos, remaining
+            scores, proposals, draft_probs, temperature, rng, eos_ids, remaining
         )
         emitted = proposals[:accepted]
         if replacement is not None:
@@ -159,14 +208,14 @@ def generate_speculative(
         result.token_ids.extend(emitted)
         result.proposed += len(proposals)
         result.accepted += accepted
-        verified = timestamp(device)
+        verified = time.perf_counter()
         result.draft_s += drafted - begin
         result.verify_s += verified - drafted
         result.rounds.append(RoundLog(
             prefix, proposals, accepted, accepted if replacement is not None else None,
             replacement, bonus, emitted, drafted - begin, verified - drafted,
         ))
-        if emitted[-1] == eos:
+        if emitted[-1] in eos_ids:
             result.stop_reason = "eos"
             break
 

@@ -5,10 +5,19 @@ import json
 import math
 import time
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import torch
 
-from models import REVISIONS, TARGET, encode, forward_tokens, load_target, probabilities
+from models import (
+    REVISIONS,
+    TARGET,
+    encode,
+    eos_token_ids,
+    forward_tokens,
+    load_target,
+    probabilities,
+)
 
 DEFAULT_PROMPT = "The capital of France is"
 
@@ -63,9 +72,9 @@ def generate_baseline(
     """Decode a single unpadded prompt. Timing includes prefill and token selection."""
     if mode not in ("greedy", "sample"):
         raise ValueError("mode must be greedy or sample")
-    if not isinstance(max_new_tokens, int) or max_new_tokens < 0:
+    if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 0:
         raise ValueError("max_new_tokens must be a non-negative integer")
-    if not math.isfinite(temperature) or temperature <= 0:
+    if isinstance(temperature, bool) or not math.isfinite(temperature) or temperature <= 0:
         raise ValueError("temperature must be positive and finite")
     if input_ids.ndim != 2 or input_ids.size(0) != 1 or not input_ids.size(1):
         raise ValueError("Expected non-empty input_ids of shape [1, T]")
@@ -76,7 +85,7 @@ def generate_baseline(
 
     device = input_ids.device
     rng = torch.Generator(device=device).manual_seed(seed) if mode == "sample" else None
-    eos = model.generation_config.eos_token_id
+    eos_ids = eos_token_ids(model)
     tokens = []
     reason = "length"
 
@@ -91,7 +100,7 @@ def generate_baseline(
             dist = probabilities(rows[-1], temperature)
             token = torch.multinomial(dist, 1, generator=rng)
         tokens.append(token.item())
-        if tokens[-1] == eos:
+        if tokens[-1] in eos_ids:
             reason = "eos"
             break
         # The prompt already predicts the first token. Never forward past the budget.
@@ -124,7 +133,10 @@ def main() -> None:
     parser.add_argument("--mode", choices=("greedy", "sample"), default="greedy")
     parser.add_argument("--temperature", type=float, default=1.0, help="Sampling only")
     parser.add_argument("--seed", type=int, default=42, help="Sampling only")
+    parser.add_argument("--output", type=Path, help="Also save the JSON result")
     args = parser.parse_args()
+    output = args.output
+    del args.output
     try:
         configure_runtime(args)
         target, tokenizer = load_target(args.device, offline=args.offline)
@@ -137,11 +149,7 @@ def main() -> None:
             temperature=args.temperature,
             seed=args.seed,
         )
-    except (ValueError, OSError) as error:
-        parser.error(str(error))
-
-    print(
-        json.dumps(
+        report = json.dumps(
             {
                 "model": TARGET,
                 "revision": REVISIONS[TARGET],
@@ -154,7 +162,12 @@ def main() -> None:
             ensure_ascii=False,
             indent=2,
         )
-    )
+        if output:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(report + "\n", encoding="utf-8")
+        print(report)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

@@ -1,14 +1,16 @@
 """Checks for the pairing and denominators used in the experiment."""
 
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
 import torch
 from transformers import GPT2Config, GPT2LMHeadModel, Qwen3Config, Qwen3ForCausalLM
 
-from analyze import paired, select_micro, summarize
+from analyze import _paired_sign_flip_p, _spearman, paired, select_micro, summarize
 from baseline import generate_baseline
-from benchmark import schedule
+from benchmark import resume_keys, schedule
 from models import enable_static_compile
 from report import _run_label, holm_adjust
 from speculative import generate_speculative
@@ -26,6 +28,62 @@ def block(pid, seconds, n=8):
 
 
 class BenchmarkTests(unittest.TestCase):
+    def test_spearman_ties_constants_and_missing_pairs(self):
+        expected = 3 ** 0.5 / 2
+        self.assertAlmostEqual(_spearman([1, 1, 2, None], [2, 1, 3, 4]), expected)
+        self.assertAlmostEqual(_spearman([1, 2, 3], [1, 1, 2]), expected)
+        self.assertIsNone(_spearman([1, 1, 1], [1, 2, 3]))
+        self.assertIsNone(_spearman([1, 2, 3], [2, 2, 2]))
+
+    def test_exact_and_simulated_sign_flips(self):
+        self.assertEqual(_paired_sign_flip_p([1] * 8), 2 / 256)
+        self.assertEqual(_paired_sign_flip_p([1, 2, 3], alternative="greater"), 1 / 8)
+        self.assertEqual(_paired_sign_flip_p([-1, -2, -3], alternative="less"), 1 / 8)
+        self.assertEqual(_paired_sign_flip_p([0, 0]), 1)
+        self.assertEqual(_paired_sign_flip_p([1] * 32, draws=99), 1 / 100)
+
+    def test_matched_subset_requires_every_greedy_repeat(self):
+        blocks = [block("a", 2), block("a", 6), block("a", 7), block("b", 1), block("b", 1)]
+        for i, b in enumerate(blocks):
+            b["temperature"] = 0
+            b["runs"][0]["greedy_match"] = i != 4
+        _, rows = summarize(blocks + [block("c", 3)], MICRO, 8)
+        greedy, sampled = [r for r in rows if r["task"] == "all"]
+        self.assertEqual(greedy["matched_prompts"], 1)
+        self.assertAlmostEqual(greedy["matched_e2e_x"], 10 / 9)
+        self.assertEqual(greedy["prompts"], 2)
+        self.assertIsNone(sampled["matched_prompts"])
+        self.assertIsNone(sampled["matched_e2e_x"])
+        _, rows = summarize(blocks[-2:], MICRO, 8)
+        self.assertEqual(rows[0]["matched_prompts"], 0)
+        self.assertIsNone(rows[0]["matched_e2e_x"])
+
+    def test_resume_checks_configuration_and_blocks(self):
+        prompts = [{"id": "a"}]
+        blocks = schedule(prompts, [0], 1, 1, 42)
+        config = dict(draft="d", target="t", prompts=prompts, blocks=1, revisions={},
+                      hardware="cpu", python="3", torch="2", transformers="4", cuda=None,
+                      attention="sdpa", args={"max_new_tokens": 8, "resume": False})
+        record = dict(id="a", temperature=0, repeat=0,
+                      runs=[dict(k=k, seed=s) for k, s in blocks[0][-1]])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            log = out / "blocks.jsonl"
+            log.write_text(json.dumps(record) + "\n", encoding="utf-8")
+            config["args"]["resume"] = True
+            self.assertEqual(resume_keys(out, config, blocks), {("a", 0, 0)})
+            with self.assertRaisesRegex(ValueError, "target"):
+                resume_keys(out, {**config, "target": "other"}, blocks)
+            with self.assertRaisesRegex(ValueError, "max_new_tokens"):
+                resume_keys(out, {**config, "args": {"max_new_tokens": 9}}, blocks)
+            log.write_text((json.dumps(record) + "\n") * 2, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                resume_keys(out, config, blocks)
+            log.write_text(json.dumps(record), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "unterminated"):
+                resume_keys(out, config, blocks)
+
     def test_schedule(self):
         options = ([{"id": "a"}, {"id": "b"}], [0, 0.8], 3, 5, 42)
         blocks = schedule(*options)

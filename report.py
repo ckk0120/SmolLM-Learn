@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import json
 import math
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -15,7 +14,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
 
-from analyze import analyze, select_micro
+from analyze import load_measurements
 
 
 def _short_model(name: str) -> str:
@@ -59,47 +58,10 @@ def _run_label(path: Path, config: dict) -> str:
     return f"{pair} ({', '.join(parts)})"
 
 
-def _parse_float(val: str) -> float | None:
-    if val in ("", "None", "nan", "NaN"):
-        return None
-    return float(val)
-
-
-def _read_csv(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as stream:
-        rows = []
-        for raw in csv.DictReader(stream):
-            row = {}
-            for k, v in raw.items():
-                if k in ("id", "task"):
-                    row[k] = v
-                elif k in ("k", "prompts", "pairs", "full_prompts", "full_pairs",
-                           "valid_decode_pairs", "valid_decode_prompts", "greedy_mismatches"):
-                    row[k] = None if v in ("", "None") else int(float(v))
-                else:
-                    row[k] = _parse_float(v)
-            rows.append(row)
-        return rows
-
-
 def load_run(directory: Path) -> dict:
-    if not (directory / "summary.csv").exists() or not (directory / "prompts.csv").exists():
-        analyze(directory)
-    config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
-    with (directory / "blocks.jsonl").open(encoding="utf-8") as stream:
-        blocks = [json.loads(line) for line in stream]
-    micro, micro_len = select_micro(config, blocks)
-    return {
-        "dir": directory,
-        "name": directory.name,
-        "label": _run_label(directory, config),
-        "config": config,
-        "blocks": blocks,
-        "micro": micro,
-        "micro_len": micro_len,
-        "prompts": _read_csv(directory / "prompts.csv"),
-        "summary": _read_csv(directory / "summary.csv"),
-    }
+    data = load_measurements(directory)
+    return {**data, "dir": directory, "name": directory.name,
+            "label": _run_label(directory, data["config"])}
 
 
 def holm_adjust(p_values: list[float | None]) -> list[float | None]:
@@ -530,7 +492,7 @@ def plot_fig2_latency_breakdown(runs: list[dict], fig_dir: Path) -> None:
         ax.set_ylim(0, max(base_ms, max(d + v + o for d, v, o in zip(draft, verify, other))) * 1.15)
         title_color = "#1b5e20" if is_win else "#1a202c"
         ax.set_title(
-            f"{_pretty_label(run)}\n$T={temp:g}$  |  Best: {best_e2e:.2f}× ($K={best_r['k']}$)",
+            f"{_pretty_label(run)}\n$T={temp:g}$  |  Best E2E: {best_e2e:.2f}× ($K={best_r['k']}$)",
             fontsize=8.5, color=title_color,
         )
         ax.set_ylabel("Decode (ms / tok)", fontsize=8.6)
@@ -569,17 +531,14 @@ def plot_fig3_microbench(runs: list[dict], fig_dir: Path) -> None:
     h = 0.36
     c64 = [r["config"]["micro"]["64"]["c"] for r in runs]
     c256 = [r["config"]["micro"]["256"]["c"] for r in runs]
-    ax1.axvspan(0, 0.35, color="#e6f4ea", alpha=0.55, zorder=0, label="Low-$c$ zone ($c \\leq 0.35$)")
     ax1.barh(y - h / 2, c64, height=h, label="KV len = 64", color="#2b6cb0", zorder=3)
     ax1.barh(y + h / 2, c256, height=h, label="KV len = 256", color="#90cdf4", zorder=3)
     max_c = max(max(c64), max(c256), 1.0)
     for idx, (v1, v2) in enumerate(zip(c64, c256)):
         ax1.text(v1 + max_c * 0.014, idx - h / 2, f"{v1:.2f}", va="center", fontsize=8.0,
-                 fontweight="bold" if v1 <= 0.35 else "normal",
-                 color="#1b5e20" if v1 <= 0.35 else "#1a202c")
+                 color="#1a202c")
         ax1.text(v2 + max_c * 0.014, idx + h / 2, f"{v2:.2f}", va="center", fontsize=7.8, color="#4a5568")
     ax1.axvline(1.0, color="#c53030", linestyle="--", linewidth=1.1, zorder=4)
-    ax1.text(1.02, len(runs) - 0.55, "$c = 1$ (draft slower)", color="#c53030", fontsize=7.8, va="bottom")
 
     y_labels = []
     for r in runs:
@@ -600,9 +559,6 @@ def plot_fig3_microbench(runs: list[dict], fig_dir: Path) -> None:
     # Panel (b): evenly spaced m = K + 1 so m=1,2,3 do not crowd
     all_ms = sorted({int(k) for run in runs for k in run["micro"]["v"]})
     m_to_x = {m: i for i, m in enumerate(all_ms)}
-    has_cpu = False
-    has_compile = False
-    has_eager_plateau = False
     for idx, run in enumerate(runs):
         color, marker = _run_style(idx)
         v_map = run["micro"]["v"]
@@ -611,10 +567,6 @@ def plot_fig3_microbench(runs: list[dict], fig_dir: Path) -> None:
         vs = [v_map[str(m)] for m in ms]
         is_cpu = run["config"]["args"]["device"] == "cpu"
         is_comp = run["config"]["args"].get("compile", "none") not in ("none", "", None)
-        has_cpu = has_cpu or is_cpu
-        has_compile = has_compile or is_comp
-        if not is_cpu and not is_comp and vs[-1] >= 1.11:
-            has_eager_plateau = True
         lw = 2.3 if (is_cpu or is_comp) else 1.45
         alpha = 0.98 if (is_cpu or is_comp) else 0.78
         zorder = 5 if (is_cpu or is_comp) else 3
@@ -622,23 +574,6 @@ def plot_fig3_microbench(runs: list[dict], fig_dir: Path) -> None:
                  linewidth=lw, alpha=alpha, zorder=zorder, label=_pretty_label(run))
 
     ax2.axhline(1.0, color="#2f855a", linestyle="--", linewidth=1.2, zorder=2, label="Ideal free batching ($v = 1$)")
-    last_x = len(all_ms) - 1
-    if has_cpu:
-        ax2.annotate("CPU compute-bound\n(rises to 1.40×)", xy=(last_x, 1.399),
-                     xytext=(last_x - 1.45, 1.35), fontsize=8.0, color="#b85c00", fontweight="bold",
-                     bbox=dict(boxstyle="round,pad=0.2", facecolor="white", alpha=0.85, edgecolor="none"),
-                     arrowprops=dict(arrowstyle="->", color="#b85c00", lw=0.9))
-    if has_eager_plateau:
-        ax2.text(1.55, 1.225, "Eager GPU plateau (~1.12–1.20×)",
-                 ha="center", va="bottom", fontsize=8.0, color="#4a5568", style="italic",
-                 bbox=dict(boxstyle="round,pad=0.15", facecolor="white", alpha=0.8, edgecolor="none"))
-    if has_compile:
-        ax2.annotate("CUDA Graph\n(1.00–1.05×)", xy=(last_x, 1.046),
-                     xytext=(last_x - 0.15, 0.90), ha="right", va="top",
-                     fontsize=8.0, color="#0b3c5d", fontweight="bold",
-                     bbox=dict(boxstyle="round,pad=0.2", facecolor="white", alpha=0.88, edgecolor="none"),
-                     arrowprops=dict(arrowstyle="->", color="#0b3c5d", lw=0.9))
-
     ax2.set_xticks(range(len(all_ms)))
     ax2.set_xticklabels([str(m) for m in all_ms])
     ax2.set_xlim(-0.22, len(all_ms) - 0.75)
@@ -699,7 +634,7 @@ def plot_fig4_task_temp(runs: list[dict], fig_dir: Path) -> None:
                 alpha=0.84, label=lbl, zorder=3)
     ax1.set_xticks(x)
     ax1.set_xticklabels(tasks)
-    ax1.set_ylim(0.38, 1.05)
+    ax1.set_ylim(0, 1.05)
     ax1.set_ylabel("Conditional acceptance rate $\\alpha$")
     ax1.set_title(f"(a) Temperature Sweep ({_short_name(primary)}, $K={k_pick}$)", fontsize=9.8)
     ax1.legend(loc="lower right", ncol=2, frameon=True, framealpha=0.92, fontsize=8.0)
@@ -728,7 +663,7 @@ def plot_fig4_task_temp(runs: list[dict], fig_dir: Path) -> None:
         ax2.set_xticks(x2)
         ax2.set_xticklabels([_short_name(r).replace("135M→360M", "135→360").replace(" (", "\n(") for r in delta_runs], fontsize=8.0)
         ax2.set_ylabel("$\\Delta\\alpha = \\alpha(T=0.8) - \\alpha(T=0)$")
-        ax2.set_title(f"(b) Cross-Family Task × Temp Crossover ($K={k_pick}$)", fontsize=9.8)
+        ax2.set_title(f"(b) Paired Acceptance Changes ($K={k_pick}$)", fontsize=9.8)
         ax2.legend(loc="lower right", ncol=3, frameon=True, framealpha=0.9, fontsize=8.2)
 
     # Panel (c): Corpus speedup spread on best winning config (or primary if no winner)
@@ -762,7 +697,7 @@ def plot_fig4_task_temp(runs: list[dict], fig_dir: Path) -> None:
     ax3.set_title(f"{panel_tag} Corpus Speedup Spread ({_short_name(showcase)})", fontsize=9.8)
     ax3.legend(loc="upper right", frameon=True, framealpha=0.9, fontsize=7.8)
 
-    fig.suptitle("Fig 4. Corpus Predictability & Task–Temperature Interaction", y=0.99)
+    fig.suptitle("Fig 4. Acceptance and Speedup by Task and Temperature", y=0.99)
     fig.tight_layout(rect=(0, 0.0, 1, 0.945))
     fig.savefig(fig_dir / "fig4_task_temp.png", bbox_inches="tight")
     plt.close(fig)
@@ -790,9 +725,9 @@ def plot_fig5_phase_and_theory(runs: list[dict], fig_dir: Path) -> None:
     m118 = c_v118 >= 0.0
 
     (l1,) = ax1.plot(c_v1, alpha_grid, "-", linewidth=1.8, color="#1b5e20",
-                     label="$S_{\\mathrm{cal}}=1$ envelope ($v=1.0$, ideal / compile)")
+                     label="$S_{\\mathrm{cal}}=1$ envelope ($v=1.0$)")
     (l2,) = ax1.plot(c_v118[m118], alpha_grid[m118], "--", linewidth=1.8, color="#c53030",
-                     label="$S_{\\mathrm{cal}}=1$ envelope ($v=1.18$, Eager GPU)")
+                     label="$S_{\\mathrm{cal}}=1$ envelope ($v=1.18$)")
     (l3,) = ax1.plot(c_k4_v1, alpha_grid, ":", linewidth=1.3, color="#2d3748",
                      label="$S_{\\mathrm{ideal}}=1$ ($K=4, v=1.0$)")
     ax1.fill_betweenx(alpha_grid, 0, np.clip(c_v118, 0, None), color="#c6f6d5", alpha=0.32, zorder=0)
@@ -824,12 +759,12 @@ def plot_fig5_phase_and_theory(runs: list[dict], fig_dir: Path) -> None:
     # (only apply in full multi-family plot where x reaches > 1.5; for narrow subsets stay clean)
     max_c = max((p[0] for p in pts), default=1.0)
     landmarks = {
-        "cloud-q06-compiled": (0.04, 0.94, "left", "Qwen3 compile\n(1.47×)"),
-        "cloud-gpt2m": (0.62, 0.94, "center", "GPT-2M\n(1.02×)"),
-        "cloud-gpt2": (0.04, 0.48, "left", "GPT-2 124M\n(1.20×)"),
-        "cpu-small": (0.66, 0.46, "center", "CPU-4T\n(1.22×)"),
-        "cloud-q17": (1.18, 0.93, "left", "Qwen3 Eager\n(lost to v=1.18)"),
-        "gpu-smol360": (1.88, 0.56, "center", "SmolLM2 360M→1.7B\n(c = 2.06)"),
+        "cloud-q06-compiled": (0.04, 0.94, "left", "Qwen3 compile"),
+        "cloud-gpt2m": (0.62, 0.94, "center", "GPT-2M"),
+        "cloud-gpt2": (0.04, 0.48, "left", "GPT-2 124M"),
+        "cpu-small": (0.66, 0.46, "center", "CPU"),
+        "cloud-q17": (1.18, 0.93, "left", "Qwen3 Eager"),
+        "gpu-smol360": (1.88, 0.56, "center", "SmolLM2 360M→1.7B"),
     }
     if max_c > 1.5:
         for c_val, a_val, e_val, _, run in pts:
@@ -837,7 +772,7 @@ def plot_fig5_phase_and_theory(runs: list[dict], fig_dir: Path) -> None:
                 tx, ty, ha, label_txt = landmarks[run["name"]]
                 is_win = e_val >= 1.05
                 ax1.annotate(
-                    label_txt, xy=(c_val, a_val), xytext=(tx, ty), textcoords="data",
+                    f"{label_txt}\n({e_val:.2f}×)", xy=(c_val, a_val), xytext=(tx, ty), textcoords="data",
                     ha=ha, va="center", fontsize=7.8,
                     fontweight="bold" if is_win else "normal",
                     color="#1b5e20" if is_win else "#2d3748",
@@ -895,7 +830,8 @@ def plot_fig5_phase_and_theory(runs: list[dict], fig_dir: Path) -> None:
             bbox=dict(boxstyle="round,pad=0.35", facecolor="white", alpha=0.92, edgecolor="#cbd5e0"),
         )
         if hi > 1.08:
-            ax2.text(hi - 0.03, 0.94, f"False-positive zone\n(Ideal: {fp_i}, Cal: {fp_c})",
+            ax2.text(hi - 0.02 * (hi - lo), lo + 0.32 * (hi - lo),
+                     f"False positives\nIdeal {fp_i} / Cal. {fp_c}",
                      ha="right", va="top", fontsize=7.8, color="#9b2c2c", style="italic")
         ax2.set_xlim(lo, hi)
         ax2.set_ylim(lo, hi)
@@ -938,15 +874,28 @@ def write_markdown(out: Path, runs: list[dict], gpu_rows: list[dict], hyp_rows: 
                 f"{fmt(g['clock_drift_pct'], '{:+.1f}')} | {fmt(g['temp_c_max'], '{:.0f}')} |"
             )
     lines.extend(["", "## 3. 假设检验结果（H1–H6，含 Holm-Bonferroni 校正）", ""])
+    lines.append("H1–H5 的样本单位为提示词。H6 复用相同提示词和模型，其相关系数和分类准确率用于样本内描述，名义 p 值未校正观测间依赖。")
+    lines.append("")
     lines.append("| 假设 | 目录 | 条件 | 检验方法 | N | 估计值 | 原始 p | Holm p | 效应量 | 备注 |")
     lines.append("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
     for h in hyp_rows:
         f3 = lambda x: "n/a" if x is None or not math.isfinite(x) else f"{x:.3f}"
-        fp = lambda x: "n/a" if x is None or not math.isfinite(x) else f"{x:.4g}"
+        fp = lambda x: "n/a" if x is None or not math.isfinite(x) else ("<1e-300" if x == 0 else f"{x:.4g}")
         lines.append(
             f"| **{h['hypothesis']}** | `{h['run']}` | {h['condition']} | {h['test']} | {h['n']} | "
             f"{f3(h['estimate'])} | {fp(h['p_raw'])} | {fp(h['p_holm'])} | {f3(h['effect'])} | {h['note']} |"
         )
+    lines.extend(["", "## 4. 贪心输出一致子集", "",
+                  "只保留每次重复的词元 ID 和停止原因都与基线相同的提示词。该子集仅用于敏感性分析。", "",
+                  "| 目录 | K | 匹配提示数 / 总数 | 全体加速比 | 匹配子集加速比 |",
+                  "| --- | ---: | ---: | ---: | ---: |"])
+    for run in runs:
+        for row in run["summary"]:
+            if row["temperature"] == 0 and row["task"] == "all":
+                matched = row["matched_e2e_x"]
+                speed = f"{matched:.3f}×" if matched is not None else "—"
+                lines.append(f"| {run['name']} | {row['k']} | {row['matched_prompts']} / "
+                             f"{row['prompts']} | {row['e2e_x']:.3f}× | {speed} |")
     (out / "hypotheses.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 

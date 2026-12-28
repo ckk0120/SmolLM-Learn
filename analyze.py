@@ -85,7 +85,8 @@ def _paired_sign_flip_p(log_values, *, alternative="two-sided", draws=10000):
     if n < 2:
         return None
     obs = arr.mean()
-    if n <= 16:
+    exact = n <= 16
+    if exact:
         bits = ((np.arange(1 << n)[:, None] >> np.arange(n)) & 1) * 2 - 1
         dist = (bits * arr).mean(axis=1)
     else:
@@ -93,10 +94,23 @@ def _paired_sign_flip_p(log_values, *, alternative="two-sided", draws=10000):
         signs = rng.choice((-1.0, 1.0), size=(draws, n))
         dist = (signs * arr).mean(axis=1)
     if alternative == "greater":
-        return float((np.sum(dist >= obs) + 1) / (dist.size + 1))
-    if alternative == "less":
-        return float((np.sum(dist <= obs) + 1) / (dist.size + 1))
-    return float((np.sum(np.abs(dist) >= abs(obs)) + 1) / (dist.size + 1))
+        extreme = dist >= obs
+    elif alternative == "less":
+        extreme = dist <= obs
+    elif alternative == "two-sided":
+        extreme = np.abs(dist) >= abs(obs)
+    else:
+        raise ValueError(f"Unknown alternative: {alternative}")
+    # Full enumeration already includes the observed sign assignment.
+    extra = 0 if exact else 1
+    return (np.count_nonzero(extreme) + extra) / (dist.size + extra)
+
+
+def _average_ranks(values):
+    """Give every member of a tie the midpoint of its 1-based rank interval."""
+    _, inverse, counts = np.unique(values, return_inverse=True, return_counts=True)
+    midpoints = counts.cumsum() - (counts - 1) / 2
+    return midpoints[inverse]
 
 
 def _spearman(xs, ys):
@@ -106,8 +120,8 @@ def _spearman(xs, ys):
         return None
     x_arr = np.asarray([p[0] for p in pairs], dtype=float)
     y_arr = np.asarray([p[1] for p in pairs], dtype=float)
-    rx = np.argsort(np.argsort(x_arr)).astype(float)
-    ry = np.argsort(np.argsort(y_arr)).astype(float)
+    rx = _average_ranks(x_arr)
+    ry = _average_ranks(y_arr)
     if np.std(rx) == 0 or np.std(ry) == 0:
         return None
     return float(np.corrcoef(rx, ry)[0, 1])
@@ -177,11 +191,20 @@ def summarize(blocks, micro, budget):
                 r["elapsed_s"] for r in runs
             )
         result["pooled_e2e_x"] = result["spec_tok_s"] / result["base_tok_s"]
+        # Keep the prompt as the unit. A single divergent repeat excludes it
+        # from this sensitivity analysis, but never from the primary estimate.
+        matched = [] if temp else [
+            metrics["e2e_x"] for _, metrics, batch in entries
+            if all(spec["greedy_match"] for _, spec in batch)
+        ]
+        result["matched_prompts"] = None if temp else len(matched)
+        result["matched_e2e_x"] = geometric_mean(matched) if matched else None
         summary.append(result)
     return prompts, summary
 
 
-def analyze(out):
+def load_measurements(out):
+    """Compute from raw records so a report never silently uses stale CSVs."""
     config = json.loads((out / "config.json").read_text(encoding="utf-8"))
     with (out / "blocks.jsonl").open(encoding="utf-8") as stream:
         blocks = [json.loads(line) for line in stream]
@@ -189,6 +212,13 @@ def analyze(out):
         raise ValueError("Incomplete paired benchmark")
     micro, micro_len = select_micro(config, blocks)
     prompts, summary = summarize(blocks, micro, config["args"]["max_new_tokens"])
+    return dict(config=config, blocks=blocks, micro=micro, micro_len=micro_len,
+                prompts=prompts, summary=summary)
+
+
+def analyze(out):
+    data = load_measurements(out)
+    prompts, summary, micro_len = data["prompts"], data["summary"], data["micro_len"]
     for name, rows in (("prompts", prompts), ("summary", summary)):
         with (out / f"{name}.csv").open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=rows[0].keys())

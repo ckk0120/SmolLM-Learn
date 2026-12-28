@@ -5,6 +5,7 @@ import atexit
 import ctypes
 import hashlib
 import json
+import math
 import platform
 import random
 import statistics
@@ -215,6 +216,34 @@ def measure_block(draft, target, ids, methods, temp, budget):
     return rows
 
 
+def resume_keys(out, config, blocks):
+    """Reject mixed configurations and duplicate or unscheduled paired blocks."""
+    previous = json.loads((out / "config.json").read_text(encoding="utf-8"))
+    for key in ("draft", "target", "revisions", "prompts", "blocks", "hardware",
+                "python", "torch", "transformers", "cuda", "attention"):
+        if previous.get(key) != config[key]:
+            raise ValueError(f"Cannot resume: {key} differs from config.json")
+    for key, value in config["args"].items():
+        if key in {"resume", "offline", "output", "prompts"}:
+            continue
+        default = "none" if key == "compile" else None
+        if previous["args"].get(key, default) != value:
+            raise ValueError(f"Cannot resume: {key} differs from config.json")
+    scheduled = {(p["id"], temp, rep): dict(methods) for p, temp, rep, methods in blocks}
+    done = set()
+    with (out / "blocks.jsonl").open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.endswith("\n"):
+                raise ValueError("Cannot resume: unterminated final line in blocks.jsonl")
+            rec = json.loads(line)
+            key = (rec["id"], rec["temperature"], rec["repeat"])
+            methods = {r["k"]: r["seed"] for r in rec["runs"]}
+            if key in done or scheduled.get(key) != methods or len(methods) != len(rec["runs"]):
+                raise ValueError(f"Cannot resume: invalid or duplicate block {key}")
+            done.add(key)
+    return done
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_runtime_args(parser)
@@ -239,6 +268,20 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="New directory for this run")
     parser.add_argument("--resume", action="store_true", help="Resume an interrupted run in --output")
     args = parser.parse_args()
+    out = args.output
+    if args.resume:
+        if not all((out / name).is_file() for name in ("config.json", "blocks.jsonl")):
+            parser.error("--resume requires config.json and blocks.jsonl in --output")
+    elif out.exists():
+        parser.error(f"{out} already exists. Choose a new --output directory.")
+    if min(args.max_new_tokens, args.micro_runs, args.greedy_runs, args.sample_runs) < 1:
+        parser.error("Token budget and repeat counts must be positive")
+    if args.per_task is not None and args.per_task < 1:
+        parser.error("--per-task must be positive")
+    if len(set(args.temperatures)) != len(args.temperatures):
+        parser.error("Temperatures must be unique")
+    if any(t < 0 or not math.isfinite(t) for t in args.temperatures):
+        parser.error("Temperatures must be finite and non-negative")
     configure_runtime(args)
     win_power_lock = prevent_windows_throttling() if args.device == "cuda" else None
     prompts = json.loads(args.prompts.read_text(encoding="utf-8"))
@@ -250,8 +293,9 @@ def main():
                 selected.append(prompt)
                 counts[prompt["task"]] += 1
         prompts = selected
+    if not prompts or len({p["id"] for p in prompts}) != len(prompts):
+        parser.error("Expected a non-empty prompt list with unique IDs")
     blocks = schedule(prompts, args.temperatures, args.greedy_runs, args.sample_runs, args.seed)
-    out = args.output
     dtype = torch.float32 if args.dtype == "fp32" else torch.bfloat16
     d, t = PAIRS[args.pair]
     draft, target, tok = load_pair(args.device, offline=args.offline, dtype=dtype,
@@ -273,15 +317,6 @@ def main():
         if compile_mode is not None:
             warmup_compiled(draft)
             warmup_compiled(target)
-    done_keys = set()
-    if args.resume and (out / "blocks.jsonl").exists():
-        with (out / "blocks.jsonl").open(encoding="utf-8") as stream:
-            for line in stream:
-                rec = json.loads(line)
-                done_keys.add((rec["id"], float(rec["temperature"]), rec["repeat"]))
-        out.mkdir(parents=True, exist_ok=True)
-    else:
-        out.mkdir(parents=True, exist_ok=False)
     config = {
         "args": vars(args), "prompts": prompts, "blocks": len(blocks),
         "draft": d, "target": t, "revisions": {m: MODEL_REVISIONS[m] for m in (d, t)},
@@ -293,6 +328,10 @@ def main():
         "cache": {name: check_cache(model, tok, strict=dtype == torch.float32)
                   for name, model in ((d, draft), (t, target))},
     }
+    done_keys = resume_keys(out, config, blocks) if args.resume else set()
+    if len(done_keys) == len(blocks):
+        analyze(out)
+        return
     warmup_start = time.perf_counter()
     # On laptop GPUs, small batch=1 forwards alone can fail to wake the GPU from P8 idle.
     kick = torch.randn(2048, 2048, device=target.device, dtype=dtype) if args.device == "cuda" else None
@@ -316,8 +355,9 @@ def main():
                 "Switch Windows/OEM power mode to High Performance before formal runs.",
                 flush=True,
             )
-    config["micro"] = microbench(draft, target, ids, args.micro_runs, random.Random(args.seed))
-    if not (args.resume and (out / "config.json").exists()):
+    if not args.resume:
+        config["micro"] = microbench(draft, target, ids, args.micro_runs, random.Random(args.seed))
+        out.mkdir(parents=True, exist_ok=False)
         (out / "config.json").write_text(json.dumps(config, indent=2, default=str), encoding="utf-8")
     mode = "a" if args.resume else "w"
     with (out / "blocks.jsonl").open(mode, encoding="utf-8") as stream:

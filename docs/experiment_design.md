@@ -11,7 +11,7 @@
 
 ## 1. 理论对照模型与检验假设
 
-记单步条件接受率为 $\alpha = \text{accepted} / \text{tested}$，草稿与目标模型的单步前向耗时比为 $c = t_{\text{draft}}(1) / t_{\text{target}}(1)$，每轮起草长度为 $K$。原论文在各步接受独立同分布、且目标模型一次并行校验多个词元不增加耗时（$v \equiv 1$）的假设下，给出了理想加速比 $\hat{S}_{\text{ideal}}$。
+记单步条件接受率为 $\alpha = \text{accepted} / \text{tested}$，草稿与目标模型的单步前向耗时比为 $c = t_{\text{draft}}(1) / t_{\text{target}}(1)$，每轮起草长度为 $K$。原论文在各步接受独立同分布、且目标模型一次并行校验多个词元不增加耗时（即 $v \equiv 1$ ）的假设下，给出了理想加速比 $\hat{S}_{\text{ideal}}$。
 
 在实际双缓存实现中，为省去每轮后的额外单步前向，目标模型从第 2 轮起会将上一轮的替换或额外词元与本轮 $K$ 个候选合并送入一次前向，因此常规轮次的并行校验长度为 $K+1$。实测表明，目标模型并行前向 $m$ 个词元相对单步前向往往存在耗时膨胀 $v(m) = t_{\text{target}}(m) / t_{\text{target}}(1)$。将其纳入分母后，得到更贴合实际系统的修正公式：
 
@@ -21,7 +21,7 @@ $$
 
 当 $\alpha = 1$ 时，几何级数取值 $K+1$。计算理论预测时，自动选用最接近该组生成中点上下文长度的微基准（`L=64` 或 `L=256`）及同次运行测得的 $\alpha$。若 $Kc + v(K+1) \ge (1-\alpha^{K+1})/(1-\alpha)$，该近似模型预测纯解码不会提速。该判断依赖独立同分布假设和实测接受率，不构成实际系统的必要条件。
 
-下表列出各项检验（$S_{\text{e2e}}$ 为端到端配对加速比，$S_{\text{dec}}$ 为纯解码配对加速比）：
+下表列出各项检验（其中 $S_{\text{e2e}}$ 为端到端配对加速比， $S_{\text{dec}}$ 为纯解码配对加速比）：
 
 | 编号 | 研究问题 | 零假设 $H_0$ | 备择假设 $H_1$ | 统计检验方法 |
 | --- | --- | --- | --- | --- |
@@ -40,7 +40,7 @@ $$
 
 实验按提示词配对，按语料等量抽样：
 
-- **配对测量**：每条固定前缀作为独立的实验单元，在同一个配对块内同时运行对照组（目标模型单独自回归基线）与 4 种处理水平（$K \in \lbrace 1, 2, 4, 8\rbrace$），按同一前缀计算配对加速比，减少不同提示词长度和语义难度带来的个体波动。
+- **配对测量**：每条固定前缀作为独立的实验单元，在同一个配对块内同时运行对照组（目标模型单独自回归基线）与 4 种处理水平（即 $K \in \lbrace 1, 2, 4, 8\rbrace$ ），按同一前缀计算配对加速比，减少不同提示词长度和语义难度带来的个体波动。
 - **区组平衡与冻结输入**：测试集按语料来源划分为 3 个等量区组（每组 8 条，共 24 条），由 [prepare_prompts.py](../prepare_prompts.py) 以固定种子 `42` 从每个数据源接口返回的前 100 条以内筛选后抽样并冻结在 [prompts.json](../prompts.json) 中：
   - 代码（`code`）：取自 [HumanEval](https://huggingface.co/datasets/openai/openai_humaneval) test 集，保留 SmolLM2 分词长度在 48–80 token 的完整函数前缀；
   - 新闻（`fact`）与故事（`story`）：分别取自 [AG News](https://huggingface.co/datasets/fancyzhx/ag_news) test 与 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories) validation 中不少于 64 token 的样本，截取前 48 个 token。
@@ -69,7 +69,7 @@ $$
 | 实验 | 目录 | 模型对（草稿 → 目标） | 平台、精度与路径 | 温度与预算 | 检验目的 |
 | --- | --- | --- | --- | --- | --- |
 | **Exp 1 基础对照** | [gpu-small](../results/gpu-small/) | `SmolLM2 135M→360M` (2.7×, 30L→32L) | RTX 5060, FP32, Eager | `T∈{0, 0.6, 0.8, 1}`, 64 tok | 在固定硬件与模型下比较不同 $K$、温度与语料的表现，探索分组趋势 |
-| **Exp 2a 硬件桥接** | [cpu-small](../results/cpu-small/) | `SmolLM2 135M→360M` (2.7×) | CPU 4 线程, FP32, Eager | `T∈{0, 0.8}`, 64 tok | 同模型同精度比较 GPU 与四线程 CPU 的 $c$、$v(m)$ 与提速边界 |
+| **Exp 2a 硬件桥接** | [cpu-small](../results/cpu-small/) | `SmolLM2 135M→360M` (2.7×) | CPU 4 线程, FP32, Eager | `T∈{0, 0.8}`, 64 tok | 同模型同精度比较 GPU 与四线程 CPU 的 $c$ 与 $v(m)$ 及提速边界 |
 | **Exp 2b 精度桥接** | [gpu-bf16](../results/gpu-bf16/) | `SmolLM2 135M→360M` (2.7×) | RTX 5060, BF16, Eager | `T=0`, 64 tok | 隔离 FP32 与 BF16 的延迟差异，并量化低精度贪心数值分岔 |
 | **Exp 3a 同族扩尺** | [gpu-smol135](../results/gpu-smol135/) / [gpu-smol360](../results/gpu-smol360/) | `SmolLM2 135M/360M→1.7B` (12.6×/4.7×, 30/32L→24L) | RTX 5060, BF16, Eager | `T∈{0, 0.8}`, 64 tok | 固定目标换不同草稿；比较两种草稿的单步耗时和接受率 |
 | **Exp 3b 云端扩尺** | [cloud-smol135](../results/cloud-smol135/), [cloud-q06](../results/cloud-q06/) / [cloud-q17](../results/cloud-q17/) / [cloud-q06-long](../results/cloud-q06-long/) / [cloud-q17-long](../results/cloud-q17-long/) | 桥接 `SmolLM2 135M→1.7B`; 主测 `Qwen3 0.6B/1.7B→8B` (13.3×/4.7×, 28L→36L) | 独享 RTX 5090 (32 GB), BF16, Eager | `T∈{0, 0.8}`, 64 & 128 tok | 用同模型桥接主机差异，考察 8B 大尺度与 128 tok 长序列趋势 |

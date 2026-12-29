@@ -1,4 +1,4 @@
-"""Role C: verify conditional distributions at fixed SmolLM2 prefixes."""
+"""Verify conditional distributions at fixed SmolLM2 prefixes."""
 
 import argparse
 import json
@@ -26,7 +26,7 @@ BLOCK_SIZES = (1, 2, 4, 8)
 
 @torch.inference_mode()
 def check_decoders(draft, target, tokenizer, prompt, seed):
-    """Exercise both live models, including B's multi-round cache handling."""
+    """Exercise both live models, including multi-round KV cache handling."""
     ids = encode(tokenizer, prompt, target.device)
     baseline = generate_baseline(target, ids, max_new_tokens=BUDGET)
     for k in BLOCK_SIZES:
@@ -70,7 +70,7 @@ def check_decoders(draft, target, tokenizer, prompt, seed):
 
 
 def normalized(weights):
-    """Preserve A's FP32 softmax weights, then account for rounding in their sum."""
+    """Preserve FP32 softmax weights, then account for rounding in their sum."""
     weights = weights.to(device="cpu", dtype=torch.float64)
     total = weights.sum().item()
     if (
@@ -95,7 +95,7 @@ def integrate(p, q, proposal_law):
     accept, residual = correction(p, q)
     accept, residual = accept.double(), residual.double()
     if residual.sum() == 0:
-        residual = p.double()  # B's numerical fallback, unreachable for exact p=q
+        residual = p.double()  # Numerical fallback, unreachable for exact p=q
     accepted = proposal_law * accept
     rejected = (proposal_law * (1 - accept)).sum().item()
     return accepted + rejected * (residual / residual.sum()), rejected

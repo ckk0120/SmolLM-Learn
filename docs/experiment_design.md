@@ -15,7 +15,9 @@
 
 在实际双缓存实现中，为省去每轮后的额外单步前向，目标模型从第 2 轮起会将上一轮的替换或额外词元与本轮 $K$ 个候选合并送入一次前向，因此常规轮次的并行校验长度为 $K+1$。实测表明，目标模型并行前向 $m$ 个词元相对单步前向往往存在耗时膨胀 $v(m) = t_{\text{target}}(m) / t_{\text{target}}(1)$。将其纳入分母后，得到更贴合实际系统的修正公式：
 
-$$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \hat{S}_{\text{cal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)\big(Kc + v(K+1)\big)}.$$
+$$
+\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \hat{S}_{\text{cal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)\big(Kc + v(K+1)\big)}.
+$$
 
 当 $\alpha = 1$ 时，几何级数取值 $K+1$。计算理论预测时，自动选用最接近该组生成中点上下文长度的微基准（`L=64` 或 `L=256`）及同次运行测得的 $\alpha$。若 $Kc + v(K+1) \ge (1-\alpha^{K+1})/(1-\alpha)$，该近似模型预测纯解码不会提速。该判断依赖独立同分布假设和实测接受率，不构成实际系统的必要条件。
 
@@ -26,7 +28,7 @@ $$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \
 | **H0** | 固定前缀随机分布保持 | 各预设事件概率与拒绝率等于理论值 | 至少一项偏离 | 有理数枚举 + 全词表 TV + 180 项 Hoeffding 联合界 |
 | **H1** | 推测解码是否减少目标调用 | $\text{median}(\text{calls/tok}) = 1$ | $\text{median}(\text{calls/tok}) < 1$ | 单侧配对 Wilcoxon（Holm 校正） |
 | **H2** | 小参数差 + CPU 下能否提速 | $\text{median}(\log S_{\text{e2e}}) = 0$ | $\text{median}(\log S_{\text{e2e}}) \ne 0$ | 双侧配对 Wilcoxon（附 $S_{\text{dec}}$ 核查） |
-| **H3** | 草稿长度 $K$ 对速度的影响 | $K \in \{1,2,4,8\}$ 下 $\log S_{\text{e2e}}$ 无差异 | 至少两组 $K$ 存在差异 | Friedman 多组检验（Holm 校正） |
+| **H3** | 草稿长度 $K$ 对速度的影响 | $K \in \lbrace 1,2,4,8\rbrace$ 下 $\log S_{\text{e2e}}$ 无差异 | 至少两组 $K$ 存在差异 | Friedman 多组检验（Holm 校正） |
 | **H4a** | 语料来源对接受率的影响 | 代码、新闻、故事三组 $\alpha$ 无差异 | 至少两组存在差异 | Kruskal-Wallis 独立组检验（不预设高低） |
 | **H4b** | 贪心与该组最高采样温度的接受率差异 | $\alpha_{T=0} = \alpha_T$ | $\alpha_{T=0} > \alpha_T$ | 单侧配对 Wilcoxon（Holm 校正） |
 | **H5** | 各 GPU 组能否提速 | $\text{median}(\log S_{\text{e2e}}) \le 0$ | $\text{median}(\log S_{\text{e2e}}) > 0$ | 单侧配对 Wilcoxon（Holm 校正） |
@@ -38,7 +40,7 @@ $$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \
 
 实验按提示词配对，按语料等量抽样：
 
-- **配对测量**：每条固定前缀作为独立的实验单元，在同一个配对块内同时运行对照组（目标模型单独自回归基线）与 4 种处理水平（$K \in \{1, 2, 4, 8\}$），按同一前缀计算配对加速比，减少不同提示词长度和语义难度带来的个体波动。
+- **配对测量**：每条固定前缀作为独立的实验单元，在同一个配对块内同时运行对照组（目标模型单独自回归基线）与 4 种处理水平（$K \in \lbrace 1, 2, 4, 8\rbrace$），按同一前缀计算配对加速比，减少不同提示词长度和语义难度带来的个体波动。
 - **区组平衡与冻结输入**：测试集按语料来源划分为 3 个等量区组（每组 8 条，共 24 条），由 [prepare_prompts.py](../prepare_prompts.py) 以固定种子 `42` 从每个数据源接口返回的前 100 条以内筛选后抽样并冻结在 [prompts.json](../prompts.json) 中：
   - 代码（`code`）：取自 [HumanEval](https://huggingface.co/datasets/openai/openai_humaneval) test 集，保留 SmolLM2 分词长度在 48–80 token 的完整函数前缀；
   - 新闻（`fact`）与故事（`story`）：分别取自 [AG News](https://huggingface.co/datasets/fancyzhx/ag_news) test 与 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories) validation 中不少于 64 token 的样本，截取前 48 个 token。
@@ -56,7 +58,7 @@ $$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \
 
 ### 阶段 1：系统微基准（Micro-benchmark）
 
-在每个实验目录正式生成之前，于已缓存上下文长度 $L = 64$ 与 $L = 256$ 下，独立重复测量草稿单步耗时 $d_1$、目标单步耗时 $t_1$（得出成本比 $c$）以及目标模型批量前向 $m \in \{1, 2, 3, 5, 9\}$ 的膨胀曲线 $v(m)$。这组测量与任务内容、采样温度无关，用来刻画硬件与模型架构的固有成本结构。
+在每个实验目录正式生成之前，于已缓存上下文长度 $L = 64$ 与 $L = 256$ 下，独立重复测量草稿单步耗时 $d_1$、目标单步耗时 $t_1$（得出成本比 $c$）以及目标模型批量前向 $m \in \lbrace 1, 2, 3, 5, 9\rbrace$ 的膨胀曲线 $v(m)$。这组测量与任务内容、采样温度无关，用来刻画硬件与模型架构的固有成本结构。
 
 ### 阶段 2：13 组性能实验
 
@@ -66,7 +68,7 @@ $$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \
 
 | 实验 | 目录 | 模型对（草稿 → 目标） | 平台、精度与路径 | 温度与预算 | 检验目的 |
 | --- | --- | --- | --- | --- | --- |
-| **Exp 1 主析因** | [gpu-small](../results/gpu-small/) | `SmolLM2 135M→360M` (2.7×, 30L→32L) | RTX 5060, FP32, Eager | `T∈{0, 0.6, 0.8, 1}`, 64 tok | 在固定硬件与模型下比较不同 $K$、温度与语料的表现，探索分组趋势 |
+| **Exp 1 基础对照** | [gpu-small](../results/gpu-small/) | `SmolLM2 135M→360M` (2.7×, 30L→32L) | RTX 5060, FP32, Eager | `T∈{0, 0.6, 0.8, 1}`, 64 tok | 在固定硬件与模型下比较不同 $K$、温度与语料的表现，探索分组趋势 |
 | **Exp 2a 硬件桥接** | [cpu-small](../results/cpu-small/) | `SmolLM2 135M→360M` (2.7×) | CPU 4 线程, FP32, Eager | `T∈{0, 0.8}`, 64 tok | 同模型同精度比较 GPU 与四线程 CPU 的 $c$、$v(m)$ 与提速边界 |
 | **Exp 2b 精度桥接** | [gpu-bf16](../results/gpu-bf16/) | `SmolLM2 135M→360M` (2.7×) | RTX 5060, BF16, Eager | `T=0`, 64 tok | 隔离 FP32 与 BF16 的延迟差异，并量化低精度贪心数值分岔 |
 | **Exp 3a 同族扩尺** | [gpu-smol135](../results/gpu-smol135/) / [gpu-smol360](../results/gpu-smol360/) | `SmolLM2 135M/360M→1.7B` (12.6×/4.7×, 30/32L→24L) | RTX 5060, BF16, Eager | `T∈{0, 0.8}`, 64 tok | 固定目标换不同草稿；比较两种草稿的单步耗时和接受率 |
@@ -103,9 +105,9 @@ $$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \
 
 ### 5.1 从已有数据重算
 
-在仓库根目录按 [README](../README.md#快速开始) 创建虚拟环境。仅重算报告时，安装 [分析依赖](../requirements-analysis.txt) 即可。`report.py` 直接读取 `config.json` 和 `blocks.jsonl`，不依赖现存 CSV，也无需下载模型。以下命令只写 `tmp/`。若要刷新某次采集的两张 CSV，可另执行 `uv run python analyze.py <实验目录>`。
+在仓库根目录按 [README](../README.md#环境依赖与运行命令) 创建虚拟环境。仅重算报告时，安装 [分析依赖](../requirements-analysis.txt) 即可。`report.py` 直接读取 `config.json` 和 `blocks.jsonl`，不依赖现存 CSV，也无需下载模型。以下命令只写 `tmp/`。若要刷新某次采集的两张 CSV，可另执行 `uv run python analyze.py <实验目录>`。
 
-```powershell
+```bash
 uv run python report.py results/gpu-small results/cpu-small results/gpu-bf16 results/gpu-smol135 results/gpu-smol360 results/cloud-smol135 results/cloud-q06 results/cloud-q17 results/cloud-gpt2 results/cloud-gpt2m results/cloud-q06-compiled --output tmp/report
 uv run python report.py results/cloud-q06 results/cloud-q06-long results/cloud-q17 results/cloud-q17-long --output tmp/report-long
 ```
@@ -114,7 +116,7 @@ uv run python report.py results/cloud-q06 results/cloud-q06-long results/cloud-q
 
 本地性能实验使用 Python 3.11.18、PyTorch 2.9.1+cu128 和 RTX 5060 Laptop GPU 或四线程 CPU。云端使用 Python 3.12.3、PyTorch 2.8.0+cu128 和 RTX 5090。两端 Transformers 均为 4.57.6。CPU 独立验收的环境见对应 JSON。请在各自机器的独立虚拟环境执行相应安装命令。依赖文件固定 PyTorch 与主要模型库版本，未锁定所有传递依赖和驱动。
 
-```powershell
+```bash
 # 本地 GPU 环境
 uv venv --python 3.11
 uv pip install --torch-backend cu128 -r requirements.txt -r requirements-analysis.txt
@@ -126,12 +128,12 @@ uv pip install --torch-backend cu128 -r requirements-cloud.txt -r requirements-a
 
 下面两组命令分别在本地和云端运行。首次下载权重后可加 `--offline`。每轮采集使用新目录，例如将 `tmp/run-01` 统一改为 `tmp/run-02`。中断后仅在原实验参数及环境一致、日志完整到最后一行时加 `--resume`。采集完成后将各目录汇齐，按 5.1 的顺序将输入前缀 `results/` 替换为 `tmp/run-01/`，输出另选新目录。
 
-```powershell
+```bash
 # 0. GPU 正确性与分布保持前置验收
 uv run python verify.py --device cuda --output tmp/run-01/gpu-check.json
 uv run python verify_distribution.py --device cuda --samples 4096 --output tmp/run-01/gpu-distribution.json
 
-# 1. 本地正式实验（RTX 5060 主析因 + CPU 对照 + BF16 桥接 + SmolLM2-1.7B 扩尺）
+# 1. 本地正式实验（RTX 5060 基础对照 + CPU 对照 + BF16 桥接 + SmolLM2-1.7B 扩尺）
 uv run python benchmark.py --device cuda --temperatures 0 0.6 0.8 1 --output tmp/run-01/gpu-small
 uv run python benchmark.py --device cpu --threads 4 --output tmp/run-01/cpu-small
 uv run python benchmark.py --device cuda --dtype bf16 --temperatures 0 --output tmp/run-01/gpu-bf16

@@ -10,13 +10,16 @@ from pathlib import Path
 import torch
 
 from models import (
-    REVISIONS,
-    TARGET,
+    DTYPES,
+    MODEL_REVISIONS,
+    PAIRS,
+    enable_static_compile,
     encode,
     eos_token_ids,
     forward_tokens,
     load_target,
     probabilities,
+    warmup_compiled,
 )
 
 DEFAULT_PROMPT = "The capital of France is"
@@ -128,6 +131,14 @@ def configure_runtime(args) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     add_runtime_args(parser)
+    parser.add_argument("--pair", choices=PAIRS, default="small", help="Use this model pair's target model")
+    parser.add_argument("--dtype", choices=tuple(DTYPES), default="fp32")
+    parser.add_argument(
+        "--compile",
+        choices=("none", "static-eager", "default", "reduce-overhead"),
+        default="none",
+        help="Optional StaticCache + torch.compile decode mode",
+    )
     parser.add_argument("--prompt", default=DEFAULT_PROMPT)
     parser.add_argument("--max-new-tokens", type=int, default=32)
     parser.add_argument("--mode", choices=("greedy", "sample"), default="greedy")
@@ -139,8 +150,20 @@ def main() -> None:
     del args.output
     try:
         configure_runtime(args)
-        target, tokenizer = load_target(args.device, offline=args.offline)
+        _, target_name = PAIRS[args.pair]
+        target, tokenizer = load_target(
+            args.device, offline=args.offline, dtype=DTYPES[args.dtype], target_name=target_name
+        )
         ids = encode(tokenizer, args.prompt, target.device)
+        if args.compile != "none":
+            needed = ids.size(1) + args.max_new_tokens + 16
+            max_cache_len = ((needed + 63) // 64) * 64
+            compile_mode = None if args.compile == "static-eager" else args.compile
+            enable_static_compile(
+                target, max_cache_len=max_cache_len, compile_mode=compile_mode, max_compile_width=1
+            )
+            if compile_mode is not None:
+                warmup_compiled(target)
         result = generate_baseline(
             target,
             ids,
@@ -151,10 +174,10 @@ def main() -> None:
         )
         report = json.dumps(
             {
-                "model": TARGET,
-                "revision": REVISIONS[TARGET],
-                "dtype": str(target.dtype),
+                "model": target_name,
+                "revision": MODEL_REVISIONS[target_name],
                 **vars(args),
+                "dtype": str(target.dtype),
                 "input_tokens": ids.size(1),
                 **result.to_dict(),
                 "completion": tokenizer.decode(result.token_ids, skip_special_tokens=True),

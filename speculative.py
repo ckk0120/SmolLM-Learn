@@ -11,8 +11,8 @@ import torch
 
 from baseline import DEFAULT_PROMPT, DecodeResult, add_runtime_args, configure_runtime, timestamp
 from models import (
-    DRAFT, REVISIONS, TARGET, encode, eos_token_ids, forward_tokens, load_pair,
-    probabilities, score_block, truncate_cache,
+    DTYPES, MODEL_REVISIONS, PAIRS, enable_static_compile, encode, eos_token_ids,
+    forward_tokens, load_pair, probabilities, score_block, truncate_cache, warmup_compiled,
 )
 
 
@@ -226,6 +226,14 @@ def generate_speculative(
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     add_runtime_args(parser)
+    parser.add_argument("--pair", choices=PAIRS, default="small")
+    parser.add_argument("--dtype", choices=tuple(DTYPES), default="fp32")
+    parser.add_argument(
+        "--compile",
+        choices=("none", "static-eager", "default", "reduce-overhead"),
+        default="none",
+        help="Optional StaticCache + torch.compile decode mode",
+    )
     parser.add_argument("--prompt", default=DEFAULT_PROMPT)
     parser.add_argument("--k", type=int, default=4)
     parser.add_argument("--max-new-tokens", type=int, default=32)
@@ -238,15 +246,36 @@ def main():
     del args.output
     try:
         configure_runtime(args)
-        draft, target, tokenizer = load_pair(args.device, offline=args.offline)
+        if args.k < 1:
+            raise ValueError("k must be a positive integer")
+        draft_name, target_name = PAIRS[args.pair]
+        draft, target, tokenizer = load_pair(
+            args.device, offline=args.offline, dtype=DTYPES[args.dtype],
+            draft_name=draft_name, target_name=target_name,
+        )
         ids = encode(tokenizer, args.prompt, target.device)
+        if args.compile != "none":
+            needed = ids.size(1) + args.max_new_tokens + args.k + 16
+            max_cache_len = ((needed + 63) // 64) * 64
+            compile_mode = None if args.compile == "static-eager" else args.compile
+            enable_static_compile(
+                draft, max_cache_len=max_cache_len, compile_mode=compile_mode, max_compile_width=2
+            )
+            enable_static_compile(
+                target, max_cache_len=max_cache_len, compile_mode=compile_mode,
+                max_compile_width=args.k + 1,
+            )
+            if compile_mode is not None:
+                warmup_compiled(draft)
+                warmup_compiled(target)
         result = generate_speculative(
             draft, target, ids, k=args.k, max_new_tokens=args.max_new_tokens,
             mode=args.mode, temperature=args.temperature, seed=args.seed,
         )
         report = json.dumps({
-            "draft": DRAFT, "model": TARGET, "revisions": REVISIONS,
-            "dtype": str(target.dtype), **vars(args), "input_tokens": ids.size(1),
+            "draft": draft_name, "model": target_name,
+            "revisions": {m: MODEL_REVISIONS[m] for m in (draft_name, target_name)},
+            **vars(args), "dtype": str(target.dtype), "input_tokens": ids.size(1),
             **result.to_dict(),
             "completion": tokenizer.decode(result.token_ids, skip_special_tokens=True),
         }, ensure_ascii=False, indent=2)

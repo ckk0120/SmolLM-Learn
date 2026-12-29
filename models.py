@@ -31,6 +31,16 @@ MODEL_REVISIONS = {
     GPT2_MEDIUM: "6dcaa7a952f72f9298047fd5137cd6e4f05f41da",
     GPT2_XL: "15ea56dee5df4983c59b2538573817e1667135e2",
 }
+PAIRS = {
+    "small": (DRAFT, TARGET),
+    "smol135": (DRAFT, LARGE),
+    "smol360": (TARGET, LARGE),
+    "qwen06": (QWEN_SMALL, QWEN_TARGET),
+    "qwen17": (QWEN_MEDIUM, QWEN_TARGET),
+    "gpt2": (GPT2_SMALL, GPT2_XL),
+    "gpt2m": (GPT2_MEDIUM, GPT2_XL),
+}
+DTYPES = {"fp32": torch.float32, "bf16": torch.bfloat16}
 # Keep downloads out of Git. Respect an existing shared HF cache if configured.
 CACHE_DIR = (
     None
@@ -101,10 +111,11 @@ def _load(
 
 
 def load_target(
-    device: str = "cpu", *, offline: bool = False, dtype: torch.dtype = torch.float32
+    device: str = "cpu", *, offline: bool = False, dtype: torch.dtype = torch.float32,
+    target_name: str = TARGET,
 ):
     """Return (target, tokenizer) without loading draft weights."""
-    return _load(TARGET, device, offline, dtype=dtype)
+    return _load(target_name, device, offline, dtype=dtype)
 
 
 def load_pair(

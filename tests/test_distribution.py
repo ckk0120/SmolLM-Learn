@@ -1,4 +1,4 @@
-"""Role C's full-vocabulary checks on hand-computed and tiny model inputs."""
+"""Full-vocabulary distribution checks on hand-computed and tiny model inputs."""
 
 import unittest
 from unittest.mock import patch

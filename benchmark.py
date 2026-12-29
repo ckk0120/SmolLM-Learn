@@ -21,23 +21,12 @@ import transformers
 from analyze import analyze
 from baseline import add_runtime_args, configure_runtime, generate_baseline, timestamp
 from models import (
-    DRAFT, GPT2_MEDIUM, GPT2_SMALL, GPT2_XL, LARGE, MODEL_REVISIONS,
-    QWEN_MEDIUM, QWEN_SMALL, QWEN_TARGET, TARGET,
+    DTYPES, MODEL_REVISIONS, PAIRS,
     enable_static_compile, encode, forward_tokens, load_pair, truncate_cache, warmup_compiled,
 )
 from speculative import generate_speculative
 from verify import check_cache
 from verify_distribution import BLOCK_SIZES
-
-PAIRS = {
-    "small": (DRAFT, TARGET),
-    "smol135": (DRAFT, LARGE),
-    "smol360": (TARGET, LARGE),
-    "qwen06": (QWEN_SMALL, QWEN_TARGET),
-    "qwen17": (QWEN_MEDIUM, QWEN_TARGET),
-    "gpt2": (GPT2_SMALL, GPT2_XL),
-    "gpt2m": (GPT2_MEDIUM, GPT2_XL),
-}
 
 
 @torch.inference_mode()
@@ -296,7 +285,7 @@ def main():
     if not prompts or len({p["id"] for p in prompts}) != len(prompts):
         parser.error("Expected a non-empty prompt list with unique IDs")
     blocks = schedule(prompts, args.temperatures, args.greedy_runs, args.sample_runs, args.seed)
-    dtype = torch.float32 if args.dtype == "fp32" else torch.bfloat16
+    dtype = DTYPES[args.dtype]
     d, t = PAIRS[args.pair]
     draft, target, tok = load_pair(args.device, offline=args.offline, dtype=dtype,
                                    draft_name=d, target_name=t)

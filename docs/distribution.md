@@ -12,8 +12,8 @@
 $$
 Z=1-\sum_x\min(p(x),q(x))
  =\sum_x[p(x)-q(x)]_+
- =\frac12\sum_x |p(x)-q(x)|
- =\operatorname{TV}(p,q).
+ =\frac{1}{2}\sum_x |p(x)-q(x)|
+ =\mathrm{TV}(p,q).
 $$
 
 3. 若拒绝，从 $r(y)=[p(y)-q(y)]_+/Z$ 重新抽取。对任一词元 $y$，把两条互斥路径相加即得
@@ -38,10 +38,10 @@ $$
 因此，无论当前位置在轮内、轮首还是额外采样位置，其条件分布都为 $p$。由概率链式法则，对遵守同一停止条件的完整输出 $y_{1:m}$，两种解码方式的概率均为
 
 $$
-\prod_{i=1}^{m} p(y_i\mid h,y_{<i}).
+\prod_{i=1}^{m} p(y_i\mid h,y_{< i}).
 $$
 
-这里不要求各位置的接受事件相互独立。$1-\operatorname{TV}(p,q)$ 是给定前缀、实际检查一个候选时的接受概率。解码器在多候选轮次中统计的 `accepted / proposed` 还把首次拒绝后丢弃的候选计入分母，不能直接等同于该概率。
+这里不要求各位置的接受事件相互独立。$1-\mathrm{TV}(p,q)$ 是给定前缀、实际检查一个候选时的接受概率。解码器在多候选轮次中统计的 `accepted / proposed` 还把首次拒绝后丢弃的候选计入分母，不能直接等同于该概率。
 
 ## 怎样复核
 
@@ -67,7 +67,7 @@ $$
 
 在每个固定前缀上复用两模型真实预填充结果，分别调用 `generate_baseline` 和 `generate_speculative`。设 `max_new_tokens=1`、$K=1$，所以不写入后续 token，拒绝回滚也只保留原前缀。两路各抽 $N$ 次，种子交错递增，跨组不复用。每次都重新执行实际采样逻辑。
 
-所有抽样覆盖整个词表。为避免用少量样本估计数万个稀有词的概率，报告按理论分布预先选定的事件频率。`event_probabilities`、`direct_counts` 和 `speculative_counts` 中的前五项按 `top_ids` 排列，第六项为其余词的合计。第七项为集合 $S=\{x:p(x)>q(x)\}$，它与前六项重叠，不能再计入总数。选择它是因为 $p(S)-q(S)=\operatorname{TV}(p,q)$，漏掉补采样会在这个集合上留下差异。
+所有抽样覆盖整个词表。为避免用少量样本估计数万个稀有词的概率，报告按理论分布预先选定的事件频率。`event_probabilities`、`direct_counts` 和 `speculative_counts` 中的前五项按 `top_ids` 排列，第六项为其余词的合计。第七项为集合 $S=\lbrace x:p(x)>q(x)\rbrace$，它与前六项重叠，不能再计入总数。选择它是因为 $p(S)-q(S)=\mathrm{TV}(p,q)$，漏掉补采样会在这个集合上留下差异。
 
 每组分别比较两路的 7 个频率与目标概率，再比较拒绝率与理论 TV。12 组共 $M=180$ 项。对每个事件的独立重复抽样使用 [Hoeffding 不等式](https://www.cs.cmu.edu/~epxing/Class/DS/lectures/lecture7.pdf#page=5)，再取并集上界，得到统一绝对误差阈值
 

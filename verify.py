@@ -1,4 +1,4 @@
-"""Run role A's acceptance checks against both pinned SmolLM2 checkpoints."""
+"""Run baseline and KV-cache acceptance checks against both pinned SmolLM2 checkpoints."""
 
 import argparse
 import json

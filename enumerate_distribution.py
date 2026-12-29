@@ -1,4 +1,4 @@
-"""Role C: exact, model-free checks of speculative sampling on a tiny vocabulary."""
+"""Exact, model-free checks of speculative sampling on a tiny vocabulary."""
 
 import json
 from collections import defaultdict

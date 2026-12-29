@@ -1,9 +1,21 @@
+# Local environments and caches
 .venv/
 .cache/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+
+# Local runs and temporary files
 tmp/
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Model weights and checkpoints
 *.safetensors
 *.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf

@@ -1,6 +1,6 @@
-# 推测解码分布保持与提速条件的受控实验设计
+# Leviathan 等人的推测解码（Speculative Decoding）算法复现——实验设计与复现步骤
 
-本文档说明本课题的受控实验方案。研究围绕 Leviathan et al. (ICML 2023) 的推测解码算法展开，在统一的双 KV 缓存实现上回答两个核心问题：
+实验以 Leviathan 等人（ICML 2023）的[算法 1 `SpeculativeDecodingStep`](https://proceedings.mlr.press/v202/leviathan23a/leviathan23a.pdf#page=3) 为复现对象。我们在统一的双 KV 缓存实现上研究以下两个问题。
 
 1. **分布无损性**：在真实语言模型、浮点计算和多轮缓存回滚下，随机采样是否保持目标分布？低精度执行会带来怎样的边界差异？
 2. **提速条件**：目标前向调用次数的减少，在什么硬件瓶颈、模型层数比、草稿长度、任务类型、采样温度和执行引擎条件下才能转化为真实的端到端提速？
@@ -60,19 +60,19 @@ $$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \
 
 ### 阶段 2：13 组性能实验
 
-主分析含 11 组实验、92 个配置、11,160 次生成。128 词元复核新增 2 组、16 个配置、1,920 次生成。一个配置由实验目录、温度和 K 确定。每个配对块内的基线执行一次，供四个 K 共享。长序列报告另引用两组短序列对照，因此不能将两份统计表的样本数相加。
+[主分析](../results/report/hypotheses.md)含 11 组实验、92 个配置、11,160 次生成。[128 词元复核](../results/report-long/hypotheses.md)新增 2 组、16 个配置、1,920 次生成。一个配置由实验目录、温度和 K 确定。每个配对块内的基线执行一次，供四个 K 共享。长序列报告另引用两组短序列对照，因此不能将两份统计表的样本数相加。
 
 只有 SmolLM2 135M→360M 在同一 GPU 上同时测过 FP32 与 BF16。GPT-2 更换草稿时同时改变了模型深度、宽度和参数量。Qwen3 编译组同时启用静态缓存和编译。实验支持比较这些配置的整体表现，无法拆出各因素的独立贡献。
 
 | 实验 | 目录 | 模型对（草稿 → 目标） | 平台、精度与路径 | 温度与预算 | 检验目的 |
 | --- | --- | --- | --- | --- | --- |
-| **Exp 1 主析因** | `gpu-small` | `SmolLM2 135M→360M` (2.7×, 30L→32L) | RTX 5060, FP32, Eager | `T∈{0, 0.6, 0.8, 1}`, 64 tok | 在固定硬件与模型下比较不同 $K$、温度与语料的表现，探索分组趋势 |
-| **Exp 2a 硬件桥接** | `cpu-small` | `SmolLM2 135M→360M` (2.7×) | CPU 4 线程, FP32, Eager | `T∈{0, 0.8}`, 64 tok | 同模型同精度比较 GPU 与四线程 CPU 的 $c$、$v(m)$ 与提速边界 |
-| **Exp 2b 精度桥接** | `gpu-bf16` | `SmolLM2 135M→360M` (2.7×) | RTX 5060, BF16, Eager | `T=0`, 64 tok | 隔离 FP32 与 BF16 的延迟差异，并量化低精度贪心数值分岔 |
-| **Exp 3a 同族扩尺** | `gpu-smol135` / `gpu-smol360` | `SmolLM2 135M/360M→1.7B` (12.6×/4.7×, 30/32L→24L) | RTX 5060, BF16, Eager | `T∈{0, 0.8}`, 64 tok | 固定目标换不同草稿；比较两种草稿的单步耗时和接受率 |
-| **Exp 3b 云端扩尺** | `cloud-smol135`, `cloud-q06/q17` (`-long`) | 桥接 `SmolLM2 135M→1.7B`; 主测 `Qwen3 0.6B/1.7B→8B` (13.3×/4.7×, 28L→36L) | 独享 RTX 5090 (32 GB), BF16, Eager | `T∈{0, 0.8}`, 64 & 128 tok | 用同模型桥接主机差异，考察 8B 大尺度与 128 tok 长序列趋势 |
-| **Exp 4a 草稿对照** | `cloud-gpt2` / `cloud-gpt2m` | `GPT-2 124M/355M→XL 1.5B` (12.5×/4.4×, 12/24L→48L) | 独享 RTX 5090, BF16, Eager | `T∈{0, 0.8}`, 64 tok | 固定目标与 Eager 路径，比较 12 层和 24 层草稿 |
-| **Exp 4b 执行路径对照** | `cloud-q06-compiled` | `Qwen3 0.6B→8B` (13.3×, 28L→36L) | 独享 RTX 5090, BF16, `StaticCache + torch.compile` | `T∈{0, 0.8}`, 64 tok | 严格固定模型、硬件与提示词，比较静态缓存加编译与动态缓存 Eager 的整体差异 |
+| **Exp 1 主析因** | [gpu-small](../results/gpu-small/) | `SmolLM2 135M→360M` (2.7×, 30L→32L) | RTX 5060, FP32, Eager | `T∈{0, 0.6, 0.8, 1}`, 64 tok | 在固定硬件与模型下比较不同 $K$、温度与语料的表现，探索分组趋势 |
+| **Exp 2a 硬件桥接** | [cpu-small](../results/cpu-small/) | `SmolLM2 135M→360M` (2.7×) | CPU 4 线程, FP32, Eager | `T∈{0, 0.8}`, 64 tok | 同模型同精度比较 GPU 与四线程 CPU 的 $c$、$v(m)$ 与提速边界 |
+| **Exp 2b 精度桥接** | [gpu-bf16](../results/gpu-bf16/) | `SmolLM2 135M→360M` (2.7×) | RTX 5060, BF16, Eager | `T=0`, 64 tok | 隔离 FP32 与 BF16 的延迟差异，并量化低精度贪心数值分岔 |
+| **Exp 3a 同族扩尺** | [gpu-smol135](../results/gpu-smol135/) / [gpu-smol360](../results/gpu-smol360/) | `SmolLM2 135M/360M→1.7B` (12.6×/4.7×, 30/32L→24L) | RTX 5060, BF16, Eager | `T∈{0, 0.8}`, 64 tok | 固定目标换不同草稿；比较两种草稿的单步耗时和接受率 |
+| **Exp 3b 云端扩尺** | [cloud-smol135](../results/cloud-smol135/), [cloud-q06](../results/cloud-q06/) / [cloud-q17](../results/cloud-q17/) / [cloud-q06-long](../results/cloud-q06-long/) / [cloud-q17-long](../results/cloud-q17-long/) | 桥接 `SmolLM2 135M→1.7B`; 主测 `Qwen3 0.6B/1.7B→8B` (13.3×/4.7×, 28L→36L) | 独享 RTX 5090 (32 GB), BF16, Eager | `T∈{0, 0.8}`, 64 & 128 tok | 用同模型桥接主机差异，考察 8B 大尺度与 128 tok 长序列趋势 |
+| **Exp 4a 草稿对照** | [cloud-gpt2](../results/cloud-gpt2/) / [cloud-gpt2m](../results/cloud-gpt2m/) | `GPT-2 124M/355M→XL 1.5B` (12.5×/4.4×, 12/24L→48L) | 独享 RTX 5090, BF16, Eager | `T∈{0, 0.8}`, 64 tok | 固定目标与 Eager 路径，比较 12 层和 24 层草稿 |
+| **Exp 4b 执行路径对照** | [cloud-q06-compiled](../results/cloud-q06-compiled/) | `Qwen3 0.6B→8B` (13.3×, 28L→36L) | 独享 RTX 5090, BF16, `StaticCache + torch.compile` | `T∈{0, 0.8}`, 64 tok | 严格固定模型、硬件与提示词，比较静态缓存加编译与动态缓存 Eager 的整体差异 |
 
 [models.py](../models.py) 在族内核对分词器规则和特殊符号。三族模型的输出维度分别为 49,152、151,936 和 50,257。Qwen3 输出层含填充位置，两个解码器均使用完整输出层。
 
@@ -103,7 +103,7 @@ $$\hat{S}_{\text{ideal}} = \frac{1 - \alpha^{K+1}}{(1-\alpha)(Kc + 1)}, \qquad \
 
 ### 5.1 从已有数据重算
 
-按 [README](../README.md) 安装依赖后，在仓库根目录执行。`report.py` 直接读取 `config.json` 和 `blocks.jsonl`，不依赖现存 CSV，也无需下载模型。以下命令只写 `tmp/`。若要刷新某次采集的两张 CSV，可另执行 `uv run python analyze.py <实验目录>`。
+在仓库根目录按 [README](../README.md#快速开始) 创建虚拟环境。仅重算报告时，安装 [分析依赖](../requirements-analysis.txt) 即可。`report.py` 直接读取 `config.json` 和 `blocks.jsonl`，不依赖现存 CSV，也无需下载模型。以下命令只写 `tmp/`。若要刷新某次采集的两张 CSV，可另执行 `uv run python analyze.py <实验目录>`。
 
 ```powershell
 uv run python report.py results/gpu-small results/cpu-small results/gpu-bf16 results/gpu-smol135 results/gpu-smol360 results/cloud-smol135 results/cloud-q06 results/cloud-q17 results/cloud-gpt2 results/cloud-gpt2m results/cloud-q06-compiled --output tmp/report
@@ -150,6 +150,8 @@ uv run python benchmark.py --device cuda --dtype bf16 --pair qwen06 --compile re
 ```
 
 ### 5.3 输出文件
+
+[正确性记录](../results/verification/)按设备区分。`cpu-check.json` 和 `gpu-check.json` 保存基线与缓存验收结果，两个 `*-distribution.json` 保存分布检验结果，`cpu-speculative.json` 展示逐轮解码过程。下表列出各性能实验和统计报告的文件。
 
 | 文件 | 说明 |
 | --- | --- |

@@ -1,8 +1,10 @@
-# M5 推测解码的分布保持与提速条件
+# Leviathan 等人的推测解码（Speculative Decoding）算法复现与评测
+
+**分布保持验证与跨平台加速条件分析**
 
 ## 摘要
 
-推测解码让草稿模型连续预测多个词元，再由目标模型一次校验。我们检验随机采样能否保持目标分布，以及减少目标调用能否缩短生成时间。我们实现了单模型基线、双 KV 缓存和拒绝后的补采样，并用精确枚举、真实模型抽样和跨平台配对实验分别检验算法与性能。
+我们复现了 Leviathan、Kalman 和 Matias 在 ICML 2023 论文 [Fast Inference from Transformers via Speculative Decoding](https://proceedings.mlr.press/v202/leviathan23a.html) 中提出的[算法 1 `SpeculativeDecodingStep`](https://proceedings.mlr.press/v202/leviathan23a/leviathan23a.pdf#page=3)。每轮由草稿模型连续预测多个词元，再由目标模型一次校验。我们通过精确枚举和真实模型抽样检验输出分布，并在 CPU 和 GPU 上进行配对实验，考察减少目标调用在什么条件下能缩短生成时间。
 
 **精确算术下，接受与补采样两条路径合起来恰好给出目标分布。** 在 SmolLM2 的 FP32 验收中，推测解码与基线贪心输出 192/192 个词元一致，180 项抽样检查均未超出联合阈值。BF16 下出现可重复的贪心差异，因此性能结果同时报告输出一致性。
 
@@ -23,6 +25,8 @@
 ## 2. 解码算法与双缓存实现
 
 ### 2.1 一轮解码
+
+原论文用 $M_q$ 表示草稿模型，用 $M_p$ 表示目标模型。算法 1 中的 $\gamma$ 对应本项目的 `--k`，表示每轮最多起草的词元数。[本项目的实现](../speculative.py)还处理了结束标记、剩余生成预算和双模型缓存回滚。
 
 给定已确认前缀 $h$，用 $p$ 表示目标分布，$q$ 表示草稿分布。采样模式对两个模型使用相同的温度和完整输出词表。贪心模式直接比较最大 logit 对应的 ID。下图中的预算只计算新生成的词元。
 
@@ -70,7 +74,7 @@ return x[1..m] 与 y
 
 [推测解码器](../speculative.py) 分别维护草稿和目标缓存。若轮前前缀长度为 $L$，拒绝前已接受 $r$ 个候选，两份缓存都截断到 $L+r$。下一轮把替换词元与新候选一起送入目标模型。若全部接受，草稿缓存还缺最后一个候选，下一轮将它和额外词元一起补齐。常规轮次的目标输入宽度因此为 $K+1$，首轮、预算末尾和 EOS 附近可更短。
 
-以 [K=3 的实际日志](../results/speculative.json) 为例，前三轮恰好覆盖三条路径。
+以 [K=3 的实际日志](../results/verification/cpu-speculative.json) 为例，前三轮恰好覆盖三条路径。
 
 | 轮次 | 候选 ID | 处理 | 实际输出 ID |
 | ---: | --- | --- | --- |
@@ -104,7 +108,7 @@ $$
 
 [精确枚举](../enumerate_distribution.py) 用有理数遍历三词元、概率间隔为 1/4 的 225 对分布，含 15 对相同分布和 24 对支持集不相交的分布。校正后的总变差距离均为 0。对随前缀变化的转移表，在预算为 4 时，四种 K 下的 31 条可能输出均与目标逐步生成的概率逐条相等。
 
-以下是 SmolLM2 135M→360M 在 RTX 5060 Laptop GPU、FP32 下的[基线验收](../results/gpu-check.json)和[分布对照](../results/gpu-distribution.json)。另有 [CPU 基线](../results/verification.json)和 [CPU 抽样记录](../results/distribution.json)。
+以下是 SmolLM2 135M→360M 在 RTX 5060 Laptop GPU、FP32 下的[基线验收](../results/verification/gpu-check.json)和[分布对照](../results/verification/gpu-distribution.json)。另有 [CPU 基线](../results/verification/cpu-check.json)和 [CPU 抽样记录](../results/verification/cpu-distribution.json)。
 
 | 检查 | 结果 | 能说明什么 |
 | --- | --- | --- |
@@ -270,12 +274,12 @@ H4b 对每个实验目录和 K 比较贪心与该目录最高采样温度。40 �
 
 | 角色 | 姓名 | 学号 | 主要工作 | 代码与记录 |
 | --- | --- | --- | --- | --- |
-| A | 待填 | 待填 | 模型加载、目标基线、位置对齐和缓存接口 | [模型](../models.py) · [基线](../baseline.py) · [验收](../verify.py) |
-| B | 待填 | 待填 | 双模型解码、接受与拒绝、缓存回滚和逐轮日志 | [实现](../speculative.py) · [测试](../tests/test_speculative.py) |
-| C | 待填 | 待填 | 分布推导、精确枚举和真实模型抽样 | [推导](distribution.md) · [枚举](../enumerate_distribution.py) · [抽样](../verify_distribution.py) |
-| D | 待填 | 待填 | 多模型与编译路径、配对评测、统计和提速分析 | [评测](../benchmark.py) · [汇总](../analyze.py) · [图表](../report.py) |
+| A | 崔可喻 | 241830176 | 模型加载、目标基线、位置对齐和缓存接口 | [模型](../models.py) · [基线](../baseline.py) · [验收](../verify.py) |
+| B | 熊雅琪 | 241850114 | 双模型解码、接受与拒绝、缓存回滚和逐轮日志 | [实现](../speculative.py) · [测试](../tests/test_speculative.py) |
+| C | 郭佳荣 | 241276030 | 分布推导、精确枚举和真实模型抽样 | [推导](distribution.md) · [枚举](../enumerate_distribution.py) · [抽样](../verify_distribution.py) |
+| D | 程心妍 | 241850152 | 多模型与编译路径、配对评测、统计和提速分析 | [评测](../benchmark.py) · [汇总](../analyze.py) · [图表](../report.py) |
 
-[快速运行](../README.md) · [完整复现实验](experiment_design.md) · [主分析](../results/report/hypotheses.md) · [预算复核](../results/report-long/hypotheses.md)
+[快速运行](../README.md#快速开始) · [模型与依赖许可](../README.md#参考资料与许可) · [完整复现实验](experiment_design.md) · [主分析](../results/report/hypotheses.md) · [预算复核](../results/report-long/hypotheses.md)
 
 ## 参考文献
 

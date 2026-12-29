@@ -1,4 +1,4 @@
-"""Pinned base models and single-sequence KV operations for M5."""
+"""Pinned base models and single-sequence KV operations for speculative decoding."""
 
 import json
 import math

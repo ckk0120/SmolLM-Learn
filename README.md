@@ -1,27 +1,40 @@
-# SmolLM-Learn · 推测解码的分布保持与提速条件
+# Leviathan 等人的推测解码（Speculative Decoding）算法复现与评测
 
-SmolLM-Learn 是一个基于 PyTorch 和 Transformers 的推测解码（Speculative Decoding）实验项目。你可以在 CPU 上运行一对小型语言模型，逐轮查看草稿如何被接受或替换，也可以直接用仓库中的实验记录，比较不同模型、硬件和草稿长度下的生成速度。
+## 小组成员与分工
 
-[快速开始](#快速开始) · [验证解码正确性](#验证解码正确性) · [性能评测](#性能评测) · [实验结果](#实验结果) · [完整报告](docs/experiment_report.md)
+| 角色 | 姓名 | 学号 | 负责模块 |
+| --- | --- | --- | --- |
+| A | 崔可喻 | 241830176 | [模型加载与 KV 缓存](models.py)、[自回归基线](baseline.py)、[逐位置概率验证](verify.py) |
+| B | 熊雅琪 | 241850114 | [推测解码](speculative.py)的接受与拒绝、双缓存回滚、逐轮日志及[路径测试](tests/test_speculative.py) |
+| C | 郭佳荣 | 241276030 | [分布保持推导](docs/distribution.md)、[精确枚举](enumerate_distribution.py)、[真实模型对照](verify_distribution.py) |
+| D | 程心妍 | 241850152 | [多模型配对评测](benchmark.py)、[统计分析](analyze.py)、[图表生成](report.py)与提速条件分析 |
+
+[快速开始](#快速开始) · [验证解码正确性](#验证解码正确性) · [性能评测](#性能评测) · [实验结果](#实验结果) · [完整报告](docs/experiment_report.md) · [参考资料与许可](#参考资料与许可)
+
+## 选题背景与方法
+
+我们复现了 Leviathan、Kalman 和 Matias 在 ICML 2023 论文 [Fast Inference from Transformers via Speculative Decoding](https://proceedings.mlr.press/v202/leviathan23a.html) 中提出的[算法 1 `SpeculativeDecodingStep`](https://proceedings.mlr.press/v202/leviathan23a/leviathan23a.pdf#page=3)。[解码器](speculative.py)反复执行这一步，直到生成结束标记或用完词元预算。SmolLM2、Qwen3 和 GPT-2 是本项目用来评测该算法的预训练模型。
+
+自回归语言模型通常每次前向计算只生成一个词元。推测解码（Speculative Decoding）让小模型先起草一段续写，再由大模型并行校验。随机采样时，这样做能否保持大模型的输出分布？算上起草和校验的开销，哪些模型和设备组合能真正缩短生成时间？
 
 默认配置使用 **SmolLM2-135M 起草，SmolLM2-360M 校验**。草稿模型每轮提出至多 `K` 个候选词元，目标模型一次为多个位置打分。首次拒绝时，解码器丢弃未通过的候选及其后缀，回滚两份 KV 缓存，再补出一个词元。全部接受且预算允许时，目标模型额外生成一个词元。
 
-项目实现了贪心和温度采样两种模式。随机模式通过拒绝采样和正残差补采样保持目标分布。性能评测还支持 SmolLM2-1.7B、Qwen3 和 GPT-2 系列，以及静态缓存与 `torch.compile`。
+贪心模式逐个比较候选与目标模型的最高概率词元。温度采样模式通过拒绝采样和正残差补采样保持目标分布。我们用[精确枚举与真实模型对照](#验证解码正确性)检验正确性，再用同一批提示做[配对测速](#性能评测)。例如，同一对 SmolLM2 在四线程 CPU 上的加速比为 **1.224×**，在 RTX 5060 Laptop GPU 上为 **0.800×**（FP32、贪心、K=1）。
 
 ## 快速开始
 
 ### 1. 安装环境
 
-以下命令使用 [uv](https://github.com/astral-sh/uv)、Python 3.11 和 CPU 版 PyTorch。已有仓库时直接在项目根目录执行安装命令。使用 CUDA 的环境请参阅 [GPU 安装与运行说明](docs/experiment_design.md#52-在新目录采集)。
+以下命令使用 [uv](https://github.com/astral-sh/uv) 和 Python 3.11。[推理依赖](requirements.txt)固定了 PyTorch 2.9.1 和 Transformers 4.57.6，[分析依赖](requirements-analysis.txt)用于统计检验和绘图。已有仓库时从 `uv venv` 开始。使用 CUDA 请参阅 [GPU 安装与运行说明](docs/experiment_design.md#52-在新目录采集)。
 
 ```bash
-git clone https://github.com/ckk0120/SmolLM-Learn.git
-cd SmolLM-Learn
+git clone https://github.com/ckk0120/speculative-decoding-reproduction.git
+cd speculative-decoding-reproduction
 uv venv --python 3.11
 uv pip install --torch-backend cpu -r requirements.txt -r requirements-analysis.txt
 ```
 
-只想了解算法时，可以先运行 `uv run python enumerate_distribution.py`。它仅使用 Python 标准库，无需模型权重。
+**不下载模型也能复核结果。** 在根目录执行 `python enumerate_distribution.py` 即可用 Python 3.11 标准库验证算法。如果只想[从已有日志生成报告](#从已有日志生成报告)，可将上面的安装命令换成 `uv pip install -r requirements-analysis.txt`。
 
 ### 2. 生成第一段文本
 
@@ -41,7 +54,7 @@ uv run python speculative.py --prompt "The capital of France is" --mode greedy -
 uv run python baseline.py --offline --prompt "The capital of France is" --mode greedy --max-new-tokens 24 --output tmp/baseline.json
 ```
 
-在[这次 CPU 示例](results/speculative.json)中，两种方式生成的 24 个词元完全一致。推测解码用了 10 次目标模型前向计算，基线用了 24 次。草稿模型本身也需要时间，实际提速要通过[配对评测](#性能评测)衡量。
+在[这次 CPU 示例](results/verification/cpu-speculative.json)中，两种方式生成的 24 个词元完全一致。推测解码用了 10 次目标模型前向计算，基线用了 24 次。草稿模型本身也需要时间，实际提速要通过[配对评测](#性能评测)衡量。
 
 | 想了解什么 | 查看 JSON 字段 |
 | --- | --- |
@@ -76,9 +89,9 @@ uv run python verify_distribution.py --offline --threads 1 --samples 4096 --seed
 
 | 验证内容 | 仓库中的结果 |
 | --- | --- |
-| [基线与缓存](results/verification.json) | 贪心输出与 Transformers 原生生成 48/48 个词元一致，整段校验与回滚误差均在容差内 |
+| 基线与缓存（[CPU](results/verification/cpu-check.json) · [GPU](results/verification/gpu-check.json)） | 贪心输出与 Transformers 原生生成 48/48 个词元一致，整段校验与回滚误差均在容差内 |
 | [精确枚举](docs/distribution.md) | 225 对分布的总变差距离均为 0，四种 K 下的完整序列概率均与目标一致 |
-| [真实模型对照](results/distribution.json) | FP32 多轮贪心输出 192/192 个词元一致，180 项抽样检查均未超过联合阈值 |
+| 真实模型对照（[CPU](results/verification/cpu-distribution.json) · [GPU](results/verification/gpu-distribution.json)） | FP32 多轮贪心输出 192/192 个词元一致，180 项抽样检查均未超过联合阈值 |
 
 有限抽样只能检验所选事件及前缀。完整证明、错误补采样的反例和检验阈值见[分布保持推导](docs/distribution.md)。
 
@@ -123,7 +136,7 @@ uv run python benchmark.py --device cpu --offline --threads 4 --per-task 1 --tem
 
 BF16 下部分贪心输出发生了变化。编译版 Qwen3 在 17 条匹配提示上的加速比为 1.522×，这个事后筛选的结果只用于敏感性分析。更多数据见[主实验统计表](results/report/hypotheses.md)、[长序列复核](results/report-long/hypotheses.md)和[完整实验报告](docs/experiment_report.md)。
 
-## 代码与模型
+## 仓库结构
 
 | 模块 | 功能 |
 | --- | --- |
@@ -132,6 +145,11 @@ BF16 下部分贪心输出发生了变化。编译版 Qwen3 在 17 条匹配提�
 | [verify.py](verify.py) · [enumerate_distribution.py](enumerate_distribution.py) · [verify_distribution.py](verify_distribution.py) | 缓存验证、精确枚举和真实模型分布检验 |
 | [benchmark.py](benchmark.py) · [analyze.py](analyze.py) · [report.py](report.py) | 配对测速、统计汇总和绘图 |
 | [prompts.json](prompts.json) · [prepare_prompts.py](prepare_prompts.py) | 固定的 24 条评测提示及其抽样脚本 |
+| [tests/](tests/) | 离线单元测试，覆盖解码、缓存、分布和评测流程 |
+| [docs/](docs/) | [分布推导](docs/distribution.md)、[实验设计与复现命令](docs/experiment_design.md)、[实验报告](docs/experiment_report.md) |
+| [results/](results/) | [正确性记录](results/verification/)、13 组性能日志与汇总表、[主实验图表](results/report/figures/)和[长序列图表](results/report-long/figures/) |
+
+本地虚拟环境放在 `.venv/`，模型默认缓存在 `.cache/`，新实验和重算结果写入 `tmp/`。这些目录已由 [.gitignore](.gitignore) 排除。复现时直接使用仓库中的 `prompts.json`，重新运行 `prepare_prompts.py` 会从线上取样并覆盖它。
 
 <details>
 <summary>在 Python 中调用两种解码器</summary>
@@ -156,13 +174,26 @@ print(base.target_calls, spec.target_calls)
 
 </details>
 
-默认模型为 [SmolLM2-135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/tree/93efa2f097d58c2a74874c7e644dbc9b0cee75a2) 和 [SmolLM2-360M](https://huggingface.co/HuggingFaceTB/SmolLM2-360M/tree/f8027fd0eaeea54caa13c31d31b9fdc459c38b49)，均采用 Apache-2.0 许可证。推测采样算法参考 Leviathan、Kalman 和 Matias 的 [Fast Inference from Transformers via Speculative Decoding](https://proceedings.mlr.press/v202/leviathan23a.html)（ICML 2023）。
+## 参考资料与许可
 
-## 项目成员
+### 论文
 
-| 姓名 | 学号 | 主要贡献 |
+1. Leviathan 等（ICML 2023），[Fast Inference from Transformers via Speculative Decoding](https://proceedings.mlr.press/v202/leviathan23a.html)。本项目复现其推测解码算法，并用实测校验耗时修正理想加速比公式。
+2. Chen 等（2023），[Accelerating Large Language Model Decoding with Speculative Sampling](https://arxiv.org/abs/2302.01318)。用于对照拒绝采样与分布保持原理。
+3. Yan 等（NAACL 2025），[Decoding Speculative Decoding](https://aclanthology.org/2025.naacl-long.328/)。用于分析草稿延迟与接受率的权衡。
+
+### 预训练模型
+
+[models.py](models.py) 的 `MODEL_REVISIONS` 固定了下列模型的版本。仓库不包含模型权重。
+
+| 模型系列 | Hugging Face 模型卡 | 许可证 |
 | --- | --- | --- |
-| 崔可喻 | 241830176 | 模型加载、目标模型基线、逐位置概率与 KV 缓存接口 |
-| 熊雅琪 | 241850114 | 推测解码主循环、接受与拒绝、逐轮日志 |
-| 郭佳荣 | 241276030 | 分布保持推导、枚举验证与真实模型对照 |
-| 程心妍 | 241850152 | 性能评测、图表与提速条件分析 |
+| SmolLM2 | [135M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M) · [360M](https://huggingface.co/HuggingFaceTB/SmolLM2-360M) · [1.7B](https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B) | Apache-2.0 |
+| Qwen3 Base | [0.6B](https://huggingface.co/Qwen/Qwen3-0.6B-Base) · [1.7B](https://huggingface.co/Qwen/Qwen3-1.7B-Base) · [8B](https://huggingface.co/Qwen/Qwen3-8B-Base) | Apache-2.0 |
+| GPT-2 | [GPT-2](https://huggingface.co/openai-community/gpt2) · [Medium](https://huggingface.co/openai-community/gpt2-medium) · [XL](https://huggingface.co/openai-community/gpt2-xl) | 模型卡标注 MIT，原项目见 [Modified MIT License](https://github.com/openai/gpt-2/blob/master/LICENSE) |
+
+### 开源工具与评测语料
+
+- 推理使用 [PyTorch](https://github.com/pytorch/pytorch/blob/main/LICENSE)（BSD 风格），以及 Apache-2.0 许可的 [Transformers](https://github.com/huggingface/transformers)、[Tokenizers](https://github.com/huggingface/tokenizers)、[Hugging Face Hub](https://github.com/huggingface/huggingface_hub) 和 [Safetensors](https://github.com/safetensors/safetensors)。
+- 分析使用 [NumPy](https://github.com/numpy/numpy/blob/main/LICENSE.txt) 和 [SciPy](https://github.com/scipy/scipy)（BSD-3-Clause），绘图使用 [Matplotlib](https://matplotlib.org/stable/project/license.html)（Matplotlib License）。环境管理工具 [uv](https://github.com/astral-sh/uv#license) 采用 MIT 或 Apache-2.0。
+- 评测提示来自 [HumanEval](https://huggingface.co/datasets/openai/openai_humaneval)（MIT）、[AG News](https://huggingface.co/datasets/fancyzhx/ag_news)（数据卡标注 `unknown`，说明用于研究及非商业活动）和 [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories)（CDLA-Sharing-1.0）。每类取 8 条前缀，[实验设计](docs/experiment_design.md#2-实验范式与冻结测试集)记录了筛选和截取方法。
